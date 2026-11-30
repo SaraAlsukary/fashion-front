@@ -7,6 +7,8 @@ import { api } from '../api';
 export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'HIDDEN' | 'ARCHIVED' | string;
 export type SortOrder = 'asc' | 'desc';
 
+export const MAX_IMAGE_PATH_LENGTH = 500;
+
 export interface ProductImageInput {
     image: string;
     isPrimary?: boolean;
@@ -101,8 +103,66 @@ interface ApiErrorLike {
 }
 
 // ============================================================================
-// توحيد معالجة الأخطاء
+// توحيد معالجة الأخطاء وتطبيع الصور والمتغيرات (بدون أي صورة افتراضية)
 // ============================================================================
+
+const isValidImagePath = (value: string): boolean => {
+    if (!value) return false;
+    if (value.startsWith('data:')) return false;
+    return value.length <= MAX_IMAGE_PATH_LENGTH;
+};
+
+/**
+ * يضبط مصفوفة الصور بحيث:
+ * - يستبعد أي عنصر فارغ أو base64 أو أطول من 500 حرف (بدون إضافة أي صورة افتراضية)
+ * - يجعل أول صورة في المصفوفة هي الأساسية (isPrimary: true)
+ * - يجعل بقية الصور غير أساسية (isPrimary: false) ويرتب sortOrder تصاعدياً
+ */
+export const normalizeProductImages = (
+    images?: ProductImageInput[]
+): ProductImageInput[] => {
+    if (!Array.isArray(images) || images.length === 0) {
+        return [];
+    }
+
+    const validImages = images
+        .map((item) => ({
+            ...item,
+            image: typeof item?.image === 'string' ? item.image.trim() : '',
+        }))
+        .filter((item) => isValidImagePath(item.image));
+
+    if (validImages.length === 0) {
+        return [];
+    }
+
+    const explicitPrimaryIndex = validImages.findIndex((img) => img.isPrimary === true);
+    const orderedImages = [...validImages];
+
+    if (explicitPrimaryIndex > 0) {
+        const [primaryItem] = orderedImages.splice(explicitPrimaryIndex, 1);
+        orderedImages.unshift(primaryItem);
+    }
+
+    return orderedImages.map((img, index) => ({
+        image: img.image,
+        isPrimary: index === 0,
+        sortOrder: index,
+    }));
+};
+
+const sanitizeVariants = (
+    variants?: ProductVariantInput[]
+): Omit<ProductVariantInput, 'stock'>[] | undefined => {
+    if (!Array.isArray(variants)) {
+        return undefined;
+    }
+
+    return variants.map((variant) => {
+        const { stock: _ignoredStock, ...cleanVariant } = variant;
+        return cleanVariant;
+    });
+};
 
 const normalizeError = (error: unknown, fallbackMessage: string): Error => {
     const err = error as ApiErrorLike;
@@ -165,7 +225,19 @@ export const productService = {
 
     createProduct: async (data: CreateProductPayload): Promise<ApiResponse<Product>> => {
         try {
-            const res = await api.post(BASE_PATH, data);
+            const cleanVariants = sanitizeVariants(data.variants);
+            const payload = {
+                name: data.name,
+                description: data.description,
+                categoryId: data.categoryId,
+                brandId: data.brandId ?? null,
+                price: data.price,
+                salePrice: data.salePrice ?? null,
+                status: data.status,
+                images: normalizeProductImages(data.images),
+                ...(cleanVariants !== undefined ? { variants: cleanVariants } : {}),
+            };
+            const res = await api.post(BASE_PATH, payload);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل إضافة المنتج');
@@ -177,7 +249,15 @@ export const productService = {
         data: UpdateProductPayload
     ): Promise<ApiResponse<Product>> => {
         try {
-            const res = await api.patch(`${BASE_PATH}/${productId}`, data);
+            const cleanVariants = sanitizeVariants(data.variants);
+            const payload = {
+                ...data,
+                ...(data.images !== undefined
+                    ? { images: normalizeProductImages(data.images) }
+                    : {}),
+                ...(cleanVariants !== undefined ? { variants: cleanVariants } : {}),
+            };
+            const res = await api.patch(`${BASE_PATH}/${productId}`, payload);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل تحديث بيانات المنتج');
@@ -211,7 +291,18 @@ export const productService = {
         data: ProductImageInput
     ): Promise<ApiResponse<ProductImage>> => {
         try {
-            const res = await api.post(`${BASE_PATH}/${productId}/images`, data);
+            const trimmedImage = data.image?.trim() ?? '';
+            if (!isValidImagePath(trimmedImage)) {
+                throw new Error(
+                    `مسار الصورة غير صالح أو يتجاوز ${MAX_IMAGE_PATH_LENGTH} حرف أو بصيغة Base64.`
+                );
+            }
+            const payload: ProductImageInput = {
+                ...data,
+                image: trimmedImage,
+                isPrimary: Boolean(data.isPrimary),
+            };
+            const res = await api.post(`${BASE_PATH}/${productId}/images`, payload);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل إضافة صورة للمنتج');
@@ -224,7 +315,17 @@ export const productService = {
         data: UpdateProductImagePayload
     ): Promise<ApiResponse<ProductImage>> => {
         try {
-            const res = await api.patch(`${BASE_PATH}/${productId}/images/${imageId}`, data);
+            const trimmedImage = data.image?.trim();
+            if (trimmedImage !== undefined && !isValidImagePath(trimmedImage)) {
+                throw new Error(
+                    `مسار الصورة غير صالح أو يتجاوز ${MAX_IMAGE_PATH_LENGTH} حرف أو بصيغة Base64.`
+                );
+            }
+            const payload: UpdateProductImagePayload = {
+                ...data,
+                ...(trimmedImage !== undefined ? { image: trimmedImage } : {}),
+            };
+            const res = await api.patch(`${BASE_PATH}/${productId}/images/${imageId}`, payload);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل تحديث صورة المنتج');
@@ -249,7 +350,8 @@ export const productService = {
         data: ProductVariantInput
     ): Promise<ApiResponse<ProductVariant>> => {
         try {
-            const res = await api.post(`${BASE_PATH}/${productId}/variants`, data);
+            const cleanVariant = sanitizeVariants([data])?.[0] ?? data;
+            const res = await api.post(`${BASE_PATH}/${productId}/variants`, cleanVariant);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل إضافة متغير للمنتج');
@@ -262,7 +364,8 @@ export const productService = {
         data: UpdateProductVariantPayload
     ): Promise<ApiResponse<ProductVariant>> => {
         try {
-            const res = await api.patch(`${BASE_PATH}/${productId}/variants/${variantId}`, data);
+            const cleanVariant = sanitizeVariants([data as ProductVariantInput])?.[0] ?? data;
+            const res = await api.patch(`${BASE_PATH}/${productId}/variants/${variantId}`, cleanVariant);
             return res.data;
         } catch (error) {
             throw normalizeError(error, 'فشل تحديث متغير المنتج');

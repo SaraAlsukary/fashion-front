@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Store, Upload, CheckCircle2 } from 'lucide-react';
+import { Store, Upload, CheckCircle2, Info } from 'lucide-react';
 import {
     useMyShop,
     useCreateShopRequest,
@@ -176,6 +176,24 @@ const CreateShop: React.FC = () => {
                     </div>
                 )}
             </div>
+
+            {/* ملاحظة ضرورة إنشاء حساب أولاً */}
+            {!isEditingExistingShop && (
+                <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#6b1d37]/5 border border-[#6b1d37]/20 text-right">
+                    <Info className="w-4 h-4 text-[#6b1d37] shrink-0 mt-0.5" />
+                    <p className="text-[11px] md:text-xs text-gray-700 leading-relaxed">
+                        <span className="font-bold text-[#6b1d37]">ملاحظة: </span>
+                        للانضمام وفتح متجر جديد، يجب عليك{' '}
+                        <Link
+                            to="/signup"
+                            className="font-bold text-[#6b1d37] underline hover:text-[#52162a]"
+                        >
+                            إنشاء حساب مستخدم أولاً
+                        </Link>{' '}
+                        وتسجيل الدخول قبل إرسال طلب المتجر.
+                    </p>
+                </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-2.5">
                 <div>

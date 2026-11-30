@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Heart, ShoppingBag, RotateCcw, Package } from 'lucide-react';
+import { Heart, ShoppingBag, RotateCcw, Package, ImagePlus, X } from 'lucide-react';
 import { useStorefrontContext } from '../layout/MainLayout';
 import { useStorefrontCartFav } from '../context/StorefrontCartFavContext';
 import {
@@ -9,6 +9,8 @@ import {
   useCatalogCategories,
   useCatalogProducts,
 } from '../hooks/useCatalog';
+import { useImageSearch } from '../hooks/useSearch';
+import { MAX_VISUAL_RESULTS, type VisualSearchMatch } from '../services/searchService';
 import {
   resolveHomeMediaUrl,
   type HomeProduct,
@@ -26,6 +28,7 @@ const getProductPrimaryImage = (product: HomeProduct): string => {
     'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=400&q=80'
   );
 };
+
 const categoryArabicLabels: Record<string, string> = {
   women: 'نسائي',
   men: 'رجالي',
@@ -45,9 +48,12 @@ const categoryFallbackImages: Record<string, string> = {
   accessories:
     'https://images.unsplash.com/photo-1523206489230-c012c64b2b48?auto=format&fit=crop&w=300&q=80',
 };
+
 const StorefrontProducts: React.FC = () => {
   const navigate = useNavigate();
   const outletCtx = useStorefrontContext();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const {
     favoriteIds: contextFavIds,
     toggleFavoriteProduct,
@@ -60,6 +66,69 @@ const StorefrontProducts: React.FC = () => {
   const [localSort, setLocalSort] = useState<'none' | 'asc' | 'desc'>('none');
   const [selectedBrandId, setSelectedBrandId] = useState<string>('');
   const [page, setPage] = useState<number>(1);
+
+  // حالة البحث البصري (أعلى 40 نتيجة بدون score = 0)
+  const [visualMatches, setVisualMatches] = useState<VisualSearchMatch[] | null>(null);
+  const [visualPreviewUrl, setVisualPreviewUrl] = useState<string | null>(null);
+
+  const imageSearchMutation = useImageSearch({
+    minScore: 1,
+    limit: MAX_VISUAL_RESULTS,
+  });
+
+  useEffect(() => {
+    return () => {
+      if (visualPreviewUrl) {
+        URL.revokeObjectURL(visualPreviewUrl);
+      }
+    };
+  }, [visualPreviewUrl]);
+
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('يرجى اختيار ملف صورة صالح');
+      return;
+    }
+
+    if (visualPreviewUrl) {
+      URL.revokeObjectURL(visualPreviewUrl);
+    }
+    setVisualPreviewUrl(URL.createObjectURL(file));
+
+    try {
+      const { matches, raw } = await imageSearchMutation.mutateAsync({
+        file,
+        minScore: 1,
+        limit: MAX_VISUAL_RESULTS,
+      });
+
+      setVisualMatches(matches);
+
+      if (raw.partial || raw.code === 'AI_RATE_LIMIT_EXCEEDED') {
+        toast('تم إرجاع النتائج المتاحة قبل وصول حد الاستخدام المؤقت', {
+          icon: '⚠️',
+        });
+      }
+
+      if (matches.length === 0) {
+        toast('لم يتم العثور على منتجات مطابقة');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'تعذر إتمام البحث بالصورة');
+    }
+  };
+
+  const clearVisualSearch = () => {
+    setVisualMatches(null);
+    if (visualPreviewUrl) {
+      URL.revokeObjectURL(visualPreviewUrl);
+      setVisualPreviewUrl(null);
+    }
+  };
 
   const searchQuery = outletCtx ? outletCtx.searchQuery : localSearch;
   const setSearchQuery = outletCtx ? outletCtx.setSearchQuery : setLocalSearch;
@@ -102,10 +171,11 @@ const StorefrontProducts: React.FC = () => {
     [categories, selectedCategorySlug]
   );
 
+  // عند تفعيل البحث بالصورة نطلب عدداً أكبر من الكتالوج لمطابقة product_id مع أعلى 40 نتيجة
   const { data: productsRes, isLoading, error } = useCatalogProducts({
-    page,
-    limit: 12,
-    search: searchQuery.trim() || undefined,
+    page: visualMatches !== null ? 1 : page,
+    limit: visualMatches !== null ? 100 : 12,
+    search: visualMatches !== null ? undefined : searchQuery.trim() || undefined,
     categoryId: activeCategoryObj?.id || undefined,
     brandId: selectedBrandId || undefined,
     size: selectedSize || undefined,
@@ -114,7 +184,63 @@ const StorefrontProducts: React.FC = () => {
 
   const rawProducts: HomeProduct[] = productsRes?.data ?? [];
 
+  const visualScoreByProductId = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!visualMatches) return map;
+    for (const m of visualMatches) {
+      map.set(String(m.product_id), Number(m.similarity_score));
+    }
+    return map;
+  }, [visualMatches]);
+
   const filteredProducts = useMemo(() => {
+    // وضع نتائج البحث بالصورة (أعلى 40 درجة > 0)
+    if (visualMatches !== null) {
+      const productMap = new Map<string, HomeProduct>();
+      for (const p of rawProducts) {
+        productMap.set(String(p.id), p);
+      }
+
+      const items: Array<{ product: HomeProduct; score: number }> = [];
+      for (const match of visualMatches.slice(0, MAX_VISUAL_RESULTS)) {
+        const pid = String(match.product_id);
+        const found = productMap.get(pid);
+
+        const resolvedProduct: HomeProduct = found ?? ({
+          id: pid,
+          name: match.filename || `منتج #${pid}`,
+          price: '0',
+          images: match.image_path
+            ? [{ id: String(match.image_id ?? pid), image: match.image_path, is_primary: true }]
+            : [],
+        } as unknown as HomeProduct);
+
+        if (selectedCategorySlug) {
+          const catSlug = (resolvedProduct.category?.slug || '').toLowerCase();
+          if (catSlug !== selectedCategorySlug.toLowerCase()) continue;
+        }
+        if (selectedBrandId && String(resolvedProduct.brand?.id ?? '') !== selectedBrandId) {
+          continue;
+        }
+        if (
+          selectedSize &&
+          !resolvedProduct.variants?.some(
+            (v) => (v.size?.name || '').toUpperCase() === selectedSize.toUpperCase()
+          )
+        ) {
+          continue;
+        }
+
+        items.push({
+          product: resolvedProduct,
+          score: Number(match.similarity_score),
+        });
+      }
+
+      items.sort((a, b) => b.score - a.score);
+      return items.slice(0, MAX_VISUAL_RESULTS).map((x) => x.product);
+    }
+
     let list = [...rawProducts];
 
     if (searchQuery.trim()) {
@@ -158,6 +284,7 @@ const StorefrontProducts: React.FC = () => {
 
     return list;
   }, [
+    visualMatches,
     rawProducts,
     searchQuery,
     selectedCategorySlug,
@@ -222,6 +349,7 @@ const StorefrontProducts: React.FC = () => {
     setSelectedSize('');
     setPriceSort('none');
     setPage(1);
+    clearVisualSearch();
   };
 
   const hasActiveFilters =
@@ -229,36 +357,86 @@ const StorefrontProducts: React.FC = () => {
     Boolean(selectedCategorySlug) ||
     Boolean(selectedBrandId) ||
     Boolean(selectedSize) ||
-    priceSort !== 'none';
+    priceSort !== 'none' ||
+    visualMatches !== null;
 
   const brands = brandsRes?.data ?? [];
 
   return (
     <main className="max-w-6xl mx-auto px-4 md:px-8 space-y-6 pt-3 pb-8">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleImageFileChange}
+        className="hidden"
+      />
+
       {/* شريط التصنيفات الدائرية */}
       <section aria-label="التصنيفات" className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-brand" />
             <h1 className="text-base md:text-xl font-bold text-brand-ink">
-              كل المنتجات
+              {visualMatches !== null
+                ? `نتائج البحث بالصورة (أعلى ${MAX_VISUAL_RESULTS})`
+                : 'كل المنتجات'}
             </h1>
             <span className="text-xs text-gray-500">
-              ({productsRes?.meta?.total ?? filteredProducts.length})
+              ({visualMatches !== null ? filteredProducts.length : productsRes?.meta?.total ?? filteredProducts.length})
             </span>
           </div>
 
-          {hasActiveFilters && (
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={resetAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline cursor-pointer"
+              disabled={imageSearchMutation.isPending}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand text-surface text-xs font-semibold hover:bg-brand-dark disabled:opacity-60 transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>إعادة ضبط الفلاتر</span>
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>
+                {imageSearchMutation.isPending ? 'جاري البحث...' : 'بحث بالصورة'}
+              </span>
             </button>
-          )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>إعادة ضبط الفلاتر</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* معاينة الصورة المرفوعة عند البحث البصري */}
+        {visualPreviewUrl && visualMatches !== null && (
+          <div className="flex items-center justify-between bg-surface border border-brand-neutral/70 rounded-2xl px-3.5 py-2.5 text-xs">
+            <div className="flex items-center gap-2.5">
+              <img
+                crossOrigin='anonymous'
+                src={visualPreviewUrl}
+                alt="صورة البحث"
+                className="w-10 h-10 rounded-lg object-cover border border-brand-neutral"
+              />
+              <span className="font-semibold text-brand-ink">
+                يتم عرض المنتجات ذات درجة التشابه الأكبر
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={clearVisualSearch}
+              className="inline-flex items-center gap-1 text-rose-600 hover:underline font-semibold cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>إلغاء البحث بالصورة</span>
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto no-scrollbar py-1.5 px-1">
           <button
@@ -410,7 +588,7 @@ const StorefrontProducts: React.FC = () => {
       )}
 
       {/* شبكة المنتجات بنفس البطاقات العنابية #642B3D */}
-      {isLoading ? (
+      {isLoading || imageSearchMutation.isPending ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 md:gap-5">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
             <div
@@ -422,7 +600,9 @@ const StorefrontProducts: React.FC = () => {
       ) : filteredProducts.length === 0 ? (
         <div className="bg-surface border border-brand-neutral/70 rounded-2xl p-10 text-center space-y-3">
           <p className="text-sm font-bold text-brand-ink">
-            لا توجد منتجات مطابقة للفلاتر أو البحث الحالي
+            {visualMatches !== null
+              ? 'لا توجد منتجات مطابقة بدرجة تشابه أكبر من 0'
+              : 'لا توجد منتجات مطابقة للفلاتر أو البحث الحالي'}
           </p>
           <button
             type="button"
@@ -437,6 +617,7 @@ const StorefrontProducts: React.FC = () => {
           {filteredProducts.map((product) => {
             const idStr = String(product.id);
             const isFav = favoriteIds.includes(idStr);
+            const score = visualScoreByProductId.get(idStr);
             const hasSale =
               product.sale_price !== null &&
               product.sale_price !== undefined &&
@@ -450,15 +631,22 @@ const StorefrontProducts: React.FC = () => {
                 className="group relative rounded-2xl bg-brand text-surface p-3.5 flex flex-col justify-between shadow-sm hover:shadow-md transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
-                  {hasSale ? (
-                    <span className="px-2 py-0.5 rounded-full bg-surface text-brand text-[10px] font-bold">
-                      تخفيض
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-white/80 truncate">
-                      {product.shop?.name || ''}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {score !== undefined && (
+                      <span className="px-2 py-0.5 rounded-full bg-surface text-brand text-[10px] font-bold shrink-0">
+                        {score}%
+                      </span>
+                    )}
+                    {hasSale ? (
+                      <span className="px-2 py-0.5 rounded-full bg-surface text-brand text-[10px] font-bold shrink-0">
+                        تخفيض
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-white/80 truncate">
+                        {product.shop?.name || ''}
+                      </span>
+                    )}
+                  </div>
 
                   <button
                     type="button"
@@ -516,7 +704,7 @@ const StorefrontProducts: React.FC = () => {
         </div>
       )}
 
-      {productsRes?.meta && productsRes.meta.totalPages > 1 && (
+      {visualMatches === null && productsRes?.meta && productsRes.meta.totalPages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-2 text-xs">
           <button
             type="button"

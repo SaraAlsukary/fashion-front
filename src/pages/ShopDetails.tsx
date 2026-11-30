@@ -161,7 +161,7 @@ const ShopDetails: React.FC = () => {
 
         {shop && (
           <section className="rounded-2xl border border-gray-200 bg-surface overflow-hidden shadow-2xs">
-            <div className="relative h-44 md:h-56 bg-brand-soft">
+            <div className="relative z-0 h-44 md:h-56 bg-brand-soft">
               <img
                 crossOrigin="anonymous"
                 src={shop.cover_image || fallbackCover}
@@ -171,7 +171,7 @@ const ShopDetails: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
             </div>
 
-            <div className="p-5 md:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="p-5 md:p-6 flex flex-col relative z-1 md:flex-row md:items-end justify-between gap-4">
               <div className="flex items-start gap-4">
                 <div className="w-20 h-20 -mt-14 md:-mt-16 rounded-2xl border-4 border-surface bg-surface shadow-md overflow-hidden shrink-0">
                   <img

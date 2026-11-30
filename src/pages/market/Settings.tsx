@@ -89,7 +89,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
   const [phone, setPhone] = useState(initialData?.phone ?? '');
   const [email, setEmail] = useState(initialData?.email ?? '');
 
-  // ملفات الصور المختارة من الجهاز + روابط المعاينة
   const [logoFile, setLogoFile] = useState<File | null>(
     initialData?.logo instanceof File ? initialData.logo : null
   );
@@ -131,7 +130,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
     }
   }, [shop]);
 
-  // إنشاء وإدارة معاينة صورة الشعار
   useEffect(() => {
     if (!logoFile) {
       setLogoPreview('');
@@ -142,7 +140,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
     return () => URL.revokeObjectURL(objectUrl);
   }, [logoFile]);
 
-  // إنشاء وإدارة معاينة صورة الغلاف
   useEffect(() => {
     if (!coverFile) {
       setCoverPreview('');
@@ -197,14 +194,14 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
         coverImage: coverFile ?? (existingCoverUrl || undefined),
       });
 
-      if (updatedRes?.data) {
-        setExistingLogoUrl(updatedRes.data.logo || existingLogoUrl);
-        setExistingCoverUrl(
-          updatedRes.data.cover_image ||
-          updatedRes.data.coverImage ||
-          existingCoverUrl
-        );
-      }
+      const nextLogoUrl = updatedRes?.data?.logo || existingLogoUrl;
+      const nextCoverUrl =
+        updatedRes?.data?.cover_image ||
+        updatedRes?.data?.coverImage ||
+        existingCoverUrl;
+
+      setExistingLogoUrl(nextLogoUrl);
+      setExistingCoverUrl(nextCoverUrl);
       setLogoFile(null);
       setCoverFile(null);
 
@@ -218,8 +215,8 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
         subAddress,
         phone: phone.trim(),
         email: email.trim(),
-        logo: logoFile ?? existingLogoUrl,
-        coverImage: coverFile ?? existingCoverUrl,
+        logo: nextLogoUrl,
+        coverImage: nextCoverUrl,
         currentPlan,
         startDate,
         endDate,
@@ -259,7 +256,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-0 items-stretch">
-        {/* القسم الأيمن: الإعدادات العامة والاشتراكات */}
         <div className="lg:col-span-5 lg:pl-8 flex flex-col justify-between space-y-8">
           <div className="space-y-6">
             <div>
@@ -271,7 +267,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               </p>
             </div>
 
-            {/* الإعدادات العامة */}
             <div className="space-y-3">
               <h2 className="text-sm md:text-base font-bold text-gray-900">
                 الاعدادات العامة
@@ -295,7 +290,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               </div>
             </div>
 
-            {/* الاشتراكات */}
             <div className="space-y-4 pt-1">
               <h2 className="text-sm md:text-base font-bold text-gray-900">
                 الاشتراكات
@@ -389,7 +383,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
           </div>
         </div>
 
-        {/* القسم الأيسر: إعدادات المتجر */}
         <form
           onSubmit={handleSubmit}
           className="lg:col-span-7 lg:border-r lg:border-gray-300 lg:pr-8 space-y-5"
@@ -410,7 +403,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
           </div>
 
           <div className="max-w-md mx-auto space-y-3.5">
-            {/* اسم المتجر */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 اسم المتجر *
@@ -424,7 +416,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               />
             </div>
 
-            {/* وصف المتجر */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 وصف المتجر
@@ -439,7 +430,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               />
             </div>
 
-            {/* تاريخ الاشتراك */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 تاريخ الاشتراك
@@ -453,8 +443,7 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               />
             </div>
 
-            {/* عنوان المتجر الرئيسي */}
-            <div className="space-y-1">
+            {/* <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 عنوان المتجر الرئيسي
               </label>
@@ -464,10 +453,9 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
                 onChange={(e) => setMainAddress(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg text-gray-700 focus:outline-none focus:border-brand"
               />
-            </div>
+            </div> */}
 
-            {/* العناوين الفرعية */}
-            <div className="space-y-1">
+            {/* <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 العناوين الفرعية
               </label>
@@ -486,9 +474,8 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
                 </select>
                 <ChevronDown className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
-            </div>
+            </div> */}
 
-            {/* رقم الهاتف */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 رقم الهاتف
@@ -503,7 +490,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               />
             </div>
 
-            {/* البريد الالكتروني */}
             <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 البريد الالكتروني
@@ -518,9 +504,7 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               />
             </div>
 
-            {/* رفع الشعار وصورة الغلاف من الجهاز */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* الشعار Logo */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-gray-900">
                   شعار المتجر (Logo)
@@ -531,7 +515,7 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
                       crossOrigin="anonymous"
                       src={activeLogoSrc}
                       alt="معاينة الشعار"
-                      className="w-14 h-14 object-cover rounded-md border border-gray-200"
+                      className="w-14 h-14 object-contain rounded-md border border-gray-200 bg-white"
                     />
                   ) : (
                     <Upload className="w-4 h-4 text-gray-500" />
@@ -559,7 +543,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
                 )}
               </div>
 
-              {/* صورة الغلاف Cover */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-gray-900">
                   صورة الغلاف (Cover)
@@ -570,7 +553,7 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
                       crossOrigin="anonymous"
                       src={activeCoverSrc}
                       alt="معاينة الغلاف"
-                      className="w-full h-14 object-cover rounded-md border border-gray-200"
+                      className="w-full h-14 object-contain rounded-md border border-gray-200 bg-white"
                     />
                   ) : (
                     <Upload className="w-4 h-4 text-gray-500" />
@@ -599,7 +582,6 @@ const MarketSettings: React.FC<MarketSettingsProps> = ({
               </div>
             </div>
 
-            {/* زر حفظ التعديلات */}
             <div className="pt-2">
               <button
                 type="submit"

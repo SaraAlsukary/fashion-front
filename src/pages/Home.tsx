@@ -564,9 +564,9 @@ const StorefrontHome: React.FC = () => {
 
                     <div className="my-2 h-28 sm:h-32 md:h-36 flex items-center justify-center overflow-hidden rounded-xl bg-surface/5">
                       <img
+                        crossOrigin='anonymous'
                         src={getProductPrimaryImage(product)}
                         alt={product.name}
-                        crossOrigin="anonymous"
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>
@@ -636,10 +636,11 @@ const StorefrontHome: React.FC = () => {
                 <Link
                   key={shop.id}
                   to={`/shops/${shop.id}`}
-                  className="h-28 md:h-32 rounded-xl bg-brand-neutral/80 hover:bg-brand-neutral border border-brand-neutral/70 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors"
+                  className="h-28 md:h-32 rounded-xl  bg-brand-neutral/80 hover:bg-brand-neutral border border-brand-neutral/70 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors"
                 >
                   {logoUrl ? (
                     <img
+                      crossOrigin="anonymous"
                       src={logoUrl}
                       alt={shop.name}
                       className="w-12 h-12 rounded-full object-cover border border-surface shadow-2xs"

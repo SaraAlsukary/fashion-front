@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Trash2,
@@ -9,13 +10,17 @@ import {
   X,
   AlertTriangle,
   Search,
+  Star,
 } from 'lucide-react';
+import { api } from '../../services/api';
 import {
+  productKeys,
   useProducts,
   useCreateProduct,
   useUpdateProduct,
   useUpdateProductStatus,
   useArchiveProduct,
+  useUpdateProductImage,
 } from '../../hooks/market/useProducts';
 import { useCategories } from '../../hooks/useCategories';
 import { useBrands } from '../../hooks/useBrand';
@@ -23,9 +28,6 @@ import type { Product, ProductStatus } from '../../services/market/productServic
 
 const sizeOptions = ['XS', 'S', 'M', 'L', 'XL'];
 const colorOptions = ['#d9c98c', '#d8b4e2', '#f59e0b', '#6b1d37', '#2f4f3e'];
-
-const defaultDressImage =
-  'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=400&q=80';
 
 const statusLabels: Record<string, { label: string; badgeClass: string }> = {
   ACTIVE: {
@@ -46,15 +48,125 @@ const statusLabels: Record<string, { label: string; badgeClass: string }> = {
   },
 };
 
-const getProductImages = (product: Product): string[] => {
-  if (product.images && product.images.length > 0) {
-    return product.images.map((img: any) => img.image).filter(Boolean);
+interface NormalizedImageItem {
+  id?: string | number;
+  image: string;
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
+const getSortedImages = (product: any): NormalizedImageItem[] => {
+  if (!Array.isArray(product?.images) || product.images.length === 0) {
+    return [];
   }
-  return [defaultDressImage];
+
+  return [...product.images]
+    .map((img: any, idx: number) => ({
+      id: img?.id,
+      image: typeof img?.image === 'string' ? img.image.trim() : '',
+      isPrimary: Boolean(img?.isPrimary ?? img?.is_primary),
+      sortOrder: Number(img?.sortOrder ?? img?.sort_order ?? idx),
+    }))
+    .filter((img) => Boolean(img.image))
+    .sort((a, b) => {
+      if (a.isPrimary && !b.isPrimary) return -1;
+      if (!a.isPrimary && b.isPrimary) return 1;
+      return a.sortOrder - b.sortOrder;
+    });
 };
 
+const getSalePrice = (product: any): string | number | null | undefined =>
+  product?.salePrice !== undefined && product?.salePrice !== null
+    ? product.salePrice
+    : product?.sale_price;
+
+const getCategoryLabel = (product: any, categories: any[]): string => {
+  if (product?.category?.name) return product.category.name;
+  const catId = String(product?.categoryId ?? product?.category_id ?? '');
+  const found = categories.find((c) => String(c.id) === catId);
+  return found?.name || (catId ? `#${catId}` : '—');
+};
+
+const getSkuErrorMessage = (err: unknown, fallbackMessage: string): string => {
+  const rawMessage =
+    err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  const normalized = rawMessage.toLowerCase();
+
+  if (
+    normalized.includes('sku') ||
+    normalized.includes('unique') ||
+    normalized.includes('duplicate') ||
+    normalized.includes('already exists') ||
+    normalized.includes('conflict') ||
+    normalized.includes('409') ||
+    rawMessage.includes('تعارض')
+  ) {
+    return 'قد يكون رمز SKU مستخدماً مسبقاً وغير فريد. يرجى إدخال رمز SKU فريد ثم المحاولة مجدداً.';
+  }
+
+  return rawMessage || fallbackMessage;
+};
+
+const sizeIdMap: Record<string, string> = {
+  XS: '1',
+  S: '2',
+  M: '3',
+  L: '4',
+  XL: '5',
+};
+
+const colorIdMap: Record<string, string> = {
+  '#d9c98c': '1',
+  '#d8b4e2': '2',
+  '#f59e0b': '3',
+  '#6b1d37': '4',
+  '#2f4f3e': '5',
+};
+
+const buildVariantSku = (
+  baseSku: string,
+  productName: string,
+  sizeLabel: string,
+  idx: number,
+  totalVariants: number
+) => {
+  const cleanedBase = baseSku.trim().toUpperCase();
+  if (cleanedBase) {
+    if (totalVariants === 1 || idx === 0) {
+      return cleanedBase;
+    }
+    return `${cleanedBase}-${sizeLabel}-${idx + 1}`;
+  }
+
+  const namePrefix =
+    productName
+      .trim()
+      .slice(0, 6)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'PROD';
+
+  return `${namePrefix}-${sizeLabel}-${idx + 1}-${Date.now()
+    .toString()
+    .slice(-4)}`;
+};
+
+const readFileAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('تعذر قراءة ملف الصورة'));
+      }
+    };
+    reader.onerror = () => reject(new Error('حدث خطأ أثناء قراءة الصورة'));
+    reader.readAsDataURL(file);
+  });
+
 const MarketProducts: React.FC = () => {
-  // فلاتر البحث والحالة
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
 
@@ -77,52 +189,59 @@ const MarketProducts: React.FC = () => {
   const updateProductMutation = useUpdateProduct();
   const updateStatusMutation = useUpdateProductStatus();
   const archiveProductMutation = useArchiveProduct();
+  const updateProductImageMutation = useUpdateProductImage();
 
   const products: Product[] = data?.data ?? [];
 
-  // حالات النوافذ المنبثقة (Modals)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
 
-  // حقول نموذج الإضافة / التعديل
   const fileRef = useRef<HTMLInputElement | null>(null);
   const editFileRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState('');
+  const [sku, setSku] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('1');
   const [brandId, setBrandId] = useState<string>('');
   const [price, setPrice] = useState('');
   const [salePrice, setSalePrice] = useState('');
-  const [status, setStatus] = useState<ProductStatus>('ACTIVE');
-  const [quantity, setQuantity] = useState('1');
+  const [status, setStatus] = useState<ProductStatus>('DRAFT');
   const [selectedSizes, setSelectedSizes] = useState<string[]>(['M', 'L']);
   const [selectedColors, setSelectedColors] = useState<string[]>([
     colorOptions[3],
   ]);
-  const [images, setImages] = useState<string[]>([defaultDressImage]);
+  const [images, setImages] = useState<string[]>([]);
+  const [imageIds, setImageIds] = useState<(string | number | undefined)[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<(File | null)[]>([]);
   const [activePreviewIdx, setActivePreviewIdx] = useState(0);
+  const [isSubmittingMultipart, setIsSubmittingMultipart] = useState(false);
 
   useEffect(() => {
-    if (categories.length > 0 && !categories.some((c) => String(c.id) === String(categoryId))) {
+    if (
+      categories.length > 0 &&
+      !categories.some((c) => String(c.id) === String(categoryId))
+    ) {
       setCategoryId(String(categories[0].id));
     }
   }, [categories, categoryId]);
 
   const resetForm = () => {
     setName('');
+    setSku('');
     setDescription('');
     setCategoryId(categories[0]?.id ? String(categories[0].id) : '1');
     setBrandId('');
     setPrice('');
     setSalePrice('');
-    setStatus('ACTIVE');
-    setQuantity('1');
+    setStatus('DRAFT');
     setSelectedSizes(['M', 'L']);
     setSelectedColors([colorOptions[3]]);
-    setImages([defaultDressImage]);
+    setImages([]);
+    setImageIds([]);
+    setSelectedFiles([]);
     setActivePreviewIdx(0);
   };
 
@@ -132,36 +251,32 @@ const MarketProducts: React.FC = () => {
   };
 
   const openEditModal = (product: Product) => {
+    const p: any = product;
     setEditingProduct(product);
-    setName(product.name || '');
-    setDescription(product.description || '');
+    setName(p.name || '');
+    setSku(p.variants?.[0]?.sku || '');
+    setDescription(p.description || '');
     setCategoryId(
-      String(
-        product.categoryId ||
-        (product as any).category_id ||
-        categories[0]?.id ||
-        '1'
-      )
+      String(p.categoryId || p.category_id || categories[0]?.id || '1')
     );
-    const currentBrandId =
-      product.brandId ?? (product as any).brand_id ?? '';
-    setBrandId(currentBrandId !== null && currentBrandId !== undefined ? String(currentBrandId) : '');
-    setPrice(product.price !== undefined ? String(product.price) : '');
-    const rawSalePrice =
-      product.salePrice !== undefined && product.salePrice !== null
-        ? product.salePrice
-        : (product as any).sale_price;
+    const currentBrandId = p.brandId ?? p.brand_id ?? '';
+    setBrandId(
+      currentBrandId !== null && currentBrandId !== undefined
+        ? String(currentBrandId)
+        : ''
+    );
+    setPrice(p.price !== undefined ? String(p.price) : '');
+    const rawSalePrice = getSalePrice(p);
     setSalePrice(
-      rawSalePrice !== undefined && rawSalePrice !== null
+      rawSalePrice !== undefined && rawSalePrice !== null && rawSalePrice !== ''
         ? String(rawSalePrice)
         : ''
     );
-    setStatus(product.status || 'ACTIVE');
-    const totalStock =
-      product.variants?.reduce((sum, v) => sum + (v.stock ?? 0), 0) || 1;
-    setQuantity(String(totalStock));
-    const imgs = getProductImages(product);
-    setImages(imgs);
+    setStatus(p.status || 'DRAFT');
+    const sortedImgs = getSortedImages(p);
+    setImages(sortedImgs.map((i) => i.image));
+    setImageIds(sortedImgs.map((i) => i.id));
+    setSelectedFiles(sortedImgs.map(() => null));
     setActivePreviewIdx(0);
   };
 
@@ -190,46 +305,121 @@ const MarketProducts: React.FC = () => {
     );
   };
 
-  const handleUploadImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImages((prev) => {
-          const next = [...prev, reader.result as string];
-          setActivePreviewIdx(next.length - 1);
-          return next;
-        });
-      }
-    };
-    reader.readAsDataURL(file);
+  const handleSelectImageFiles = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
+    if (files.length === 0) return;
+
+    try {
+      const dataUrls = await Promise.all(files.map(readFileAsDataUrl));
+      setSelectedFiles((prev) => [...prev, ...files]);
+      setImageIds((prev) => [...prev, ...files.map(() => undefined)]);
+      setImages((prev) => {
+        const next = [...prev, ...dataUrls];
+        setActivePreviewIdx(next.length - dataUrls.length);
+        return next;
+      });
+      toast.success(
+        files.length > 1 ? 'تمت إضافة الصور المختارة' : 'تمت إضافة الصورة'
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : 'تعذر قراءة ملف الصورة'
+      );
+    }
+  };
+
+  const makePrimaryAt = (idx: number) => {
+    if (idx <= 0 || idx >= images.length) return;
+    setImages((prev) => {
+      const next = [...prev];
+      const [chosen] = next.splice(idx, 1);
+      next.unshift(chosen);
+      return next;
+    });
+    setImageIds((prev) => {
+      if (idx >= prev.length) return prev;
+      const next = [...prev];
+      const [chosen] = next.splice(idx, 1);
+      next.unshift(chosen);
+      return next;
+    });
+    setSelectedFiles((prev) => {
+      if (idx >= prev.length) return prev;
+      const next = [...prev];
+      const [chosen] = next.splice(idx, 1);
+      next.unshift(chosen);
+      return next;
+    });
+    setActivePreviewIdx(0);
+    toast.success('تم تعيين الصورة كصورة رئيسية');
   };
 
   const removeImageAt = (idx: number) => {
     setImages((prev) => {
       const next = prev.filter((_, i) => i !== idx);
-      const safeList = next.length > 0 ? next : [defaultDressImage];
-      setActivePreviewIdx(0);
-      return safeList;
+      setActivePreviewIdx((curr) => {
+        if (next.length === 0) return 0;
+        if (curr === idx) return 0;
+        return curr > idx ? curr - 1 : curr;
+      });
+      return next;
+    });
+    setImageIds((prev) => prev.filter((_, i) => i !== idx));
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const buildVariantsPayload = (
+    numericPrice: number,
+    numericSalePrice: number | null
+  ) => {
+    const activeSizes = selectedSizes.length > 0 ? selectedSizes : ['M'];
+    const activeColors =
+      selectedColors.length > 0 ? selectedColors : [colorOptions[3]];
+
+    return activeSizes.map((sizeLabel, idx) => {
+      const colorHex = activeColors[idx % activeColors.length];
+      return {
+        colorId: colorIdMap[colorHex] ?? '1',
+        sizeId: sizeIdMap[sizeLabel] ?? '1',
+        price: numericPrice,
+        salePrice: numericSalePrice,
+        sku: buildVariantSku(sku, name, sizeLabel, idx, activeSizes.length),
+      };
     });
   };
 
-  const sizeIdMap: Record<string, string> = {
-    XS: '1',
-    S: '2',
-    M: '3',
-    L: '4',
-    XL: '5',
-  };
+  const submitProductWithFiles = async (
+    numericPrice: number,
+    numericSalePrice: number | null,
+    formattedVariants: ReturnType<typeof buildVariantsPayload>
+  ) => {
+    const formData = new FormData();
+    formData.append('name', name.trim());
+    formData.append('description', description.trim() || '');
+    formData.append('categoryId', String(categoryId || '1'));
+    if (brandId) {
+      formData.append('brandId', String(brandId));
+    }
+    formData.append('price', String(numericPrice));
+    if (numericSalePrice !== null) {
+      formData.append('salePrice', String(numericSalePrice));
+    }
+    formData.append('status', status || 'DRAFT');
+    formData.append('variants', JSON.stringify(formattedVariants));
 
-  const colorIdMap: Record<string, string> = {
-    '#d9c98c': '1',
-    '#d8b4e2': '2',
-    '#f59e0b': '3',
-    '#6b1d37': '4',
-    '#2f4f3e': '5',
+    const validFiles = selectedFiles.filter((f): f is File => f !== null);
+    validFiles.forEach((file) => {
+      formData.append('images', file);
+    });
+
+    await api.post('/shop-owner/products', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    await queryClient.invalidateQueries({ queryKey: productKeys.lists() });
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -244,38 +434,40 @@ const MarketProducts: React.FC = () => {
       salePrice.trim() !== '' && !Number.isNaN(Number(salePrice))
         ? Number(salePrice)
         : null;
+    const formattedVariants = buildVariantsPayload(
+      numericPrice,
+      numericSalePrice
+    );
 
-    const sourceImages = images.length > 0 ? images : [defaultDressImage];
+    const hasFiles = selectedFiles.some((f) => f !== null);
+    if (hasFiles) {
+      setIsSubmittingMultipart(true);
+      try {
+        await submitProductWithFiles(
+          numericPrice,
+          numericSalePrice,
+          formattedVariants
+        );
+        toast.success('تم إضافة المنتج بنجاح');
+        setIsAddModalOpen(false);
+        resetForm();
+      } catch (err: any) {
+        const serverMsg =
+          err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.message;
+        toast.error(getSkuErrorMessage(serverMsg, 'فشل إضافة المنتج'));
+      } finally {
+        setIsSubmittingMultipart(false);
+      }
+      return;
+    }
 
-    const formattedImages = sourceImages.map((img, index) => {
-      const safeImagePath = img.startsWith('data:')
-        ? '/uploads/product-placeholder.jpg'
-        : img;
-
-      return {
-        image: safeImagePath,
-        isPrimary: index === 0,
-        sortOrder: index,
-      };
-    });
-
-    const activeSizes = selectedSizes.length > 0 ? selectedSizes : ['M'];
-    const activeColors =
-      selectedColors.length > 0 ? selectedColors : [colorOptions[3]];
-
-    const formattedVariants = activeSizes.map((sizeLabel, idx) => {
-      const colorHex = activeColors[idx % activeColors.length];
-      const resolvedColorId = colorIdMap[colorHex] ?? '1';
-      const resolvedSizeId = sizeIdMap[sizeLabel] ?? '1';
-
-      return {
-        colorId: resolvedColorId,
-        sizeId: resolvedSizeId,
-        price: numericPrice,
-        salePrice: numericSalePrice,
-        sku: `${name.trim().slice(0, 6).toUpperCase().replace(/[^A-Z0-9]+/g, '-')}-${sizeLabel}-${idx + 1}`,
-      };
-    });
+    const formattedImages = images.map((img, index) => ({
+      image: img,
+      isPrimary: index === 0,
+      sortOrder: index,
+    }));
 
     try {
       await createProductMutation.mutateAsync({
@@ -294,10 +486,9 @@ const MarketProducts: React.FC = () => {
       setIsAddModalOpen(false);
       resetForm();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'فشل إضافة المنتج');
+      toast.error(getSkuErrorMessage(err, 'فشل إضافة المنتج'));
     }
   };
-
   const handleUpdateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
@@ -312,18 +503,39 @@ const MarketProducts: React.FC = () => {
         ? Number(salePrice)
         : null;
 
+    const editingAny: any = editingProduct;
+    const primaryImageId = imageIds[0];
+    const primaryImageUrl = images[0];
+
     try {
       await updateProductMutation.mutateAsync({
         productId: editingProduct.id,
         data: {
           name: name.trim(),
           description: description.trim() || undefined,
-          categoryId: String(categoryId || editingProduct.categoryId),
+          categoryId: String(
+            categoryId || editingAny.categoryId || editingAny.category_id
+          ),
           brandId: brandId ? String(brandId) : null,
           price: numericPrice,
           salePrice: numericSalePrice,
         },
       });
+
+      if (
+        primaryImageId !== undefined &&
+        primaryImageUrl &&
+        !primaryImageUrl.startsWith('data:')
+      ) {
+        await updateProductImageMutation.mutateAsync({
+          productId: editingProduct.id,
+          imageId: primaryImageId,
+          data: {
+            isPrimary: true,
+            sortOrder: 0,
+          },
+        });
+      }
 
       if (status && status !== editingProduct.status) {
         await updateStatusMutation.mutateAsync({
@@ -332,10 +544,11 @@ const MarketProducts: React.FC = () => {
         });
       }
 
+      await queryClient.invalidateQueries({ queryKey: productKeys.lists() });
       toast.success('تم تحديث بيانات المنتج بنجاح');
       setEditingProduct(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'فشل تحديث المنتج');
+      toast.error(getSkuErrorMessage(err, 'فشل تحديث المنتج'));
     }
   };
 
@@ -346,7 +559,7 @@ const MarketProducts: React.FC = () => {
       toast.success('تم حذف/أرشفة المنتج بنجاح');
       setDeletingProduct(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'فشل حذف المنتج');
+      toast.error(getSkuErrorMessage(err, 'فشل حذف المنتج'));
     }
   };
 
@@ -356,17 +569,32 @@ const MarketProducts: React.FC = () => {
   ) => (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div className="lg:col-span-7 space-y-4">
-        <div className="space-y-1">
-          <label className="block text-xs font-bold text-gray-800">
-            اسم المنتج *
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="مثال : فستان صيفي طويل"
-            className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="block text-xs font-bold text-gray-800">
+              اسم المنتج *
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="مثال : Linen Shirt"
+              className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs font-bold text-gray-800">
+              رمز SKU (يجب أن يكون فريداً)
+            </label>
+            <input
+              type="text"
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="مثال: LINEN-SHIRT-NAVY-M"
+              className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand uppercase"
+            />
+          </div>
         </div>
 
         <div className="space-y-1">
@@ -401,7 +629,9 @@ const MarketProducts: React.FC = () => {
                 ))
               ) : (
                 <option value={categoryId || '1'}>
-                  {isLoadingCategories ? 'جاري تحميل التصنيفات...' : `تصنيف #${categoryId || '1'}`}
+                  {isLoadingCategories
+                    ? 'جاري تحميل التصنيفات...'
+                    : `تصنيف #${categoryId || '1'}`}
                 </option>
               )}
             </select>
@@ -418,7 +648,9 @@ const MarketProducts: React.FC = () => {
               className="w-full px-3 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
             >
               <option value="">
-                {isLoadingBrands ? 'جاري تحميل البراند...' : 'بدون علامة تجارية'}
+                {isLoadingBrands
+                  ? 'جاري تحميل البراند...'
+                  : 'بدون علامة تجارية'}
               </option>
               {brands.map((brand) => (
                 <option key={brand.id} value={String(brand.id)}>
@@ -439,7 +671,7 @@ const MarketProducts: React.FC = () => {
               step="0.01"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="0.00"
+              placeholder="59.99"
               className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
             />
           </div>
@@ -453,7 +685,7 @@ const MarketProducts: React.FC = () => {
               step="0.01"
               value={salePrice}
               onChange={(e) => setSalePrice(e.target.value)}
-              placeholder="اختياري"
+              placeholder="49.99"
               className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
             />
           </div>
@@ -467,8 +699,8 @@ const MarketProducts: React.FC = () => {
               onChange={(e) => setStatus(e.target.value)}
               className="w-full px-3 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
             >
-              <option value="ACTIVE">نشط (ACTIVE)</option>
               <option value="DRAFT">مسودة (DRAFT)</option>
+              <option value="ACTIVE">نشط (ACTIVE)</option>
               <option value="HIDDEN">مخفي (HIDDEN)</option>
             </select>
           </div>
@@ -476,19 +708,6 @@ const MarketProducts: React.FC = () => {
 
         {!isEdit && (
           <>
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-gray-800">
-                الكمية المتوفرة
-              </label>
-              <input
-                type="number"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg focus:outline-none focus:border-brand"
-              />
-            </div>
-
-            {/* المقاسات */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-gray-800">
                 المقاسات
@@ -513,7 +732,6 @@ const MarketProducts: React.FC = () => {
               </div>
             </div>
 
-            {/* الألوان المتوفرة */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-gray-800">
                 الألوان المتوفرة
@@ -539,73 +757,97 @@ const MarketProducts: React.FC = () => {
         )}
       </div>
 
-      {/* قسم معاينة الصور */}
-      {!isEdit && (
-        <div className="lg:col-span-5 bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-3">
+      {/* قسم رفع الصور وتحديد الصورة الرئيسية */}
+      <div className="lg:col-span-5 bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold text-gray-800">صور المنتج</p>
+          <span className="text-[11px] text-gray-500">
+            {activePreviewIdx === 0 && images.length > 0
+              ? 'المعاينة: الصورة الرئيسية'
+              : 'الصورة الأولى هي الرئيسية'}
+          </span>
+        </div>
 
-          <div className="border border-gray-200 rounded-xl p-3 bg-white flex items-center justify-center">
+        <div className="border border-gray-200 rounded-xl p-3 bg-white flex items-center justify-center min-h-[184px]">
+          {images[activePreviewIdx] ? (
             <img
-              crossOrigin="anonymous"
-              src={images[activePreviewIdx] ?? defaultDressImage}
+              crossOrigin='anonymous'
+              src={images[activePreviewIdx]}
               alt="معاينة المنتج"
-              className="h-44 object-contain rounded-lg"
+              className="max-h-44 w-full object-contain rounded-lg"
             />
-          </div>
+          ) : (
+            <p className="text-xs text-gray-400">اختر صوراً من جهازك</p>
+          )}
+        </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {images.map((img, idx) => (
-              <div key={`${idx}-${img.slice(0, 18)}`} className="relative group">
+        <div className="flex items-center gap-2 flex-wrap">
+          {images.map((img, idx) => (
+            <div key={`${idx}-${img.slice(0, 16)}`} className="relative group">
+              <button
+                type="button"
+                onClick={() => setActivePreviewIdx(idx)}
+                className={`w-14 h-14 rounded-lg border overflow-hidden p-0.5 bg-white cursor-pointer ${activePreviewIdx === idx ? 'border-brand ring-1 ring-brand' : 'border-gray-200'
+                  }`}
+              >
+                <img
+                  crossOrigin='anonymous'
+                  src={img}
+                  alt={`صورة ${idx + 1}`}
+                  className="w-full h-full object-contain rounded"
+                />
+              </button>
+
+              {idx === 0 ? (
+                <span className="px-1 py-0.2 rounded bg-brand text-white text-[9px] font-bold absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap">
+                  رئيسية
+                </span>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => setActivePreviewIdx(idx)}
-                  className={`w-14 h-14 rounded-lg border overflow-hidden p-0.5 cursor-pointer ${activePreviewIdx === idx ? 'border-brand' : 'border-gray-200'
-                    }`}
+                  onClick={() => makePrimaryAt(idx)}
+                  title="تعيين كصورة رئيسية"
+                  aria-label="تعيين كصورة رئيسية"
+                  className="hidden group-hover:flex w-4 h-4 rounded-full bg-amber-500 text-white items-center justify-center absolute -top-1 -left-1 cursor-pointer"
                 >
-                  <img
-                    crossOrigin="anonymous"
-                    src={img}
-                    alt={`صورة ${idx + 1}`}
-                    className="w-full h-full object-cover rounded"
-                  />
+                  <Star className="w-2.5 h-2.5 fill-current" />
                 </button>
-                {images.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removeImageAt(idx)}
-                    aria-label="حذف الصورة"
-                    className="hidden group-hover:flex w-4 h-4 rounded-full bg-rose-600 text-white items-center justify-center text-[10px] absolute -top-1 -right-1 cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            ))}
+              )}
 
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="إضافة صورة للمنتج"
-              className="w-14 h-14 rounded-lg border border-dashed border-gray-400 hover:border-brand text-gray-600 hover:text-brand flex items-center justify-center cursor-pointer"
-            >
-              <ImagePlus className="w-5 h-5" />
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleUploadImage}
-              className="hidden"
-            />
-          </div>
+              <button
+                type="button"
+                onClick={() => removeImageAt(idx)}
+                aria-label="حذف الصورة"
+                className="hidden group-hover:flex w-4 h-4 rounded-full bg-rose-600 text-white items-center justify-center text-[10px] absolute -top-1 -right-1 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="رفع صور المنتج"
+            className="w-14 h-14 rounded-lg border border-dashed border-gray-400 hover:border-brand text-gray-600 hover:text-brand flex items-center justify-center cursor-pointer"
+          >
+            <ImagePlus className="w-5 h-5" />
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={handleSelectImageFiles}
+            className="hidden"
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 
   return (
     <div className="space-y-6">
-      {/* الترويسة وزر الإضافة */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-lg md:text-xl font-bold text-gray-900">
@@ -626,7 +868,6 @@ const MarketProducts: React.FC = () => {
         </button>
       </div>
 
-      {/* شريط البحث والفلترة */}
       <div className="bg-surface border border-gray-200 rounded-2xl p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-gray-400 absolute top-1/2 -translate-y-1/2 right-3.5" />
@@ -648,10 +889,10 @@ const MarketProducts: React.FC = () => {
           <option value="ACTIVE">نشط</option>
           <option value="DRAFT">مسودة</option>
           <option value="HIDDEN">مخفي</option>
+          <option value="ARCHIVED">مؤرشف</option>
         </select>
       </div>
 
-      {/* قائمة المنتجات */}
       <div className="space-y-3">
         <h2 className="text-sm md:text-base font-bold text-gray-900">
           المنتجات الحالية ({data?.meta?.total ?? products.length})
@@ -677,21 +918,24 @@ const MarketProducts: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {products.map((prod) => {
-              const imgs = getProductImages(prod);
-              const badge = statusLabels[prod.status] ?? {
-                label: prod.status,
+              const p: any = prod;
+              const sortedImgs = getSortedImages(p);
+              const primaryImg = sortedImgs[0]?.image;
+              const saleVal = getSalePrice(p);
+              const badge = statusLabels[p.status] ?? {
+                label: p.status,
                 badgeClass: 'bg-gray-100 text-gray-700 border-gray-200',
               };
 
               return (
                 <div
-                  key={prod.id}
+                  key={p.id}
                   className="bg-surface border border-gray-200 rounded-2xl p-4 flex items-start justify-between gap-3"
                 >
                   <div className="space-y-1.5 text-xs flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-bold text-gray-900 truncate">
-                        {prod.name}
+                        {p.name}
                       </p>
                       <span
                         className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.badgeClass}`}
@@ -701,17 +945,27 @@ const MarketProducts: React.FC = () => {
                     </div>
 
                     <p className="text-gray-700 font-semibold">
-                      السعر: {prod.price}
-                      {prod.salePrice ? (
+                      السعر: {p.price}
+                      {saleVal ? (
                         <span className="text-emerald-700 mr-2">
-                          (خصم: {prod.salePrice})
+                          (خصم: {saleVal})
                         </span>
                       ) : null}
                     </p>
 
-                    {prod.description && (
+                    <p className="text-gray-500 text-[11px] truncate">
+                      التصنيف: {getCategoryLabel(p, categories)}
+                    </p>
+
+                    {p.variants?.[0]?.sku && (
+                      <p className="text-gray-500 font-mono text-[11px] truncate">
+                        SKU: {p.variants[0].sku}
+                      </p>
+                    )}
+
+                    {p.description && (
                       <p className="text-gray-500 line-clamp-2">
-                        {prod.description}
+                        {p.description}
                       </p>
                     )}
 
@@ -745,12 +999,20 @@ const MarketProducts: React.FC = () => {
                     </div>
                   </div>
 
-                  <img
-                    crossOrigin="anonymous"
-                    src={imgs[0]}
-                    alt={prod.name}
-                    className="w-20 h-24 rounded-xl object-cover shrink-0 border border-gray-200"
-                  />
+                  {primaryImg ? (
+                    <div className="w-24 h-24 rounded-xl border border-gray-200 bg-gray-50 p-1 shrink-0 flex items-center justify-center">
+                      <img
+                        crossOrigin='anonymous'
+                        src={primaryImg}
+                        alt={p.name}
+                        className="w-full h-full object-contain rounded-lg"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-24 h-24 rounded-xl border border-dashed border-gray-200 bg-gray-50 flex items-center justify-center text-[10px] text-gray-400 shrink-0">
+                      لا توجد صورة
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -758,9 +1020,6 @@ const MarketProducts: React.FC = () => {
         )}
       </div>
 
-      {/* ==================================================================== */}
-      {/* 1. نافذة إضافة منتج جديد                                             */}
-      {/* ==================================================================== */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-3xl p-5 space-y-4 my-auto">
@@ -790,10 +1049,14 @@ const MarketProducts: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={createProductMutation.isPending}
+                  disabled={
+                    createProductMutation.isPending || isSubmittingMultipart
+                  }
                   className="px-5 py-2 rounded-lg bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-xs md:text-sm font-semibold cursor-pointer"
                 >
-                  {createProductMutation.isPending ? 'جاري الحفظ...' : 'حفظ المنتج'}
+                  {createProductMutation.isPending || isSubmittingMultipart
+                    ? 'جاري الحفظ...'
+                    : 'حفظ المنتج'}
                 </button>
               </div>
             </form>
@@ -801,12 +1064,9 @@ const MarketProducts: React.FC = () => {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* 2. نافذة تعديل منتج                                                 */}
-      {/* ==================================================================== */}
       {editingProduct && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-2xl p-5 space-y-4 my-auto">
+          <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-3xl p-5 space-y-4 my-auto">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h2 className="text-base font-bold text-gray-900">
                 تعديل المنتج: {editingProduct.name}
@@ -835,11 +1095,14 @@ const MarketProducts: React.FC = () => {
                   type="submit"
                   disabled={
                     updateProductMutation.isPending ||
-                    updateStatusMutation.isPending
+                    updateStatusMutation.isPending ||
+                    updateProductImageMutation.isPending
                   }
                   className="px-5 py-2 rounded-lg bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-xs md:text-sm font-semibold cursor-pointer"
                 >
-                  {updateProductMutation.isPending || updateStatusMutation.isPending
+                  {updateProductMutation.isPending ||
+                    updateStatusMutation.isPending ||
+                    updateProductImageMutation.isPending
                     ? 'جاري التحديث...'
                     : 'حفظ التعديلات'}
                 </button>
@@ -849,110 +1112,150 @@ const MarketProducts: React.FC = () => {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* 3. نافذة عرض تفاصيل المنتج                                           */}
-      {/* ==================================================================== */}
-      {viewingProduct && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-xl p-5 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h2 className="text-base font-bold text-gray-900">
-                تفاصيل المنتج
-              </h2>
-              <button
-                type="button"
-                onClick={() => setViewingProduct(null)}
-                className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {viewingProduct && (() => {
+        const vp: any = viewingProduct;
+        const sortedImgs = getSortedImages(vp);
+        const saleVal = getSalePrice(vp);
+        const categoryLabel = getCategoryLabel(vp, categories);
 
-            <div className="space-y-4 text-xs md:text-sm">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {getProductImages(viewingProduct).map((img, i) => (
-                  <img
-                    crossOrigin="anonymous"
-                    key={i}
-                    src={img}
-                    alt={`${viewingProduct.name} ${i + 1}`}
-                    className="w-full h-32 object-cover rounded-xl border border-gray-200"
-                  />
-                ))}
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+            <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-2xl p-5 space-y-4 my-auto">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <h2 className="text-base font-bold text-gray-900">
+                  تفاصيل المنتج
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setViewingProduct(null)}
+                  className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold text-gray-900">
-                    {viewingProduct.name}
-                  </h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-800 text-xs font-semibold">
-                    {statusLabels[viewingProduct.status]?.label ??
-                      viewingProduct.status}
-                  </span>
-                </div>
+              <div className="space-y-4 text-xs md:text-sm">
+                {sortedImgs.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-gray-800">
+                      الصور ({sortedImgs.length})
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {sortedImgs.map((img, i) => (
+                        <div
+                          key={img.id ?? `${i}-${img.image}`}
+                          className={`relative rounded-xl border p-2 bg-gray-50 flex flex-col items-center justify-center ${img.isPrimary || i === 0
+                            ? 'border-brand ring-1 ring-brand'
+                            : 'border-gray-200'
+                            }`}
+                        >
+                          <img
+                            crossOrigin='anonymous'
+                            src={img.image}
+                            alt={`${vp.name} ${i + 1}`}
+                            className="w-full h-32 object-contain rounded-lg bg-white"
+                          />
+                          <span
+                            className={`mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${img.isPrimary || i === 0
+                              ? 'bg-brand text-white'
+                              : 'bg-gray-200 text-gray-700'
+                              }`}
+                          >
+                            {img.isPrimary || i === 0
+                              ? 'الصورة الرئيسية'
+                              : `صورة #${i + 1}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                <p className="text-gray-600">
-                  {viewingProduct.description || 'لا يوجد وصف متاح'}
-                </p>
-
-                <div className="pt-2 flex flex-wrap gap-4 text-gray-800 font-semibold">
-                  <span>السعر: {viewingProduct.price}</span>
-                  {viewingProduct.salePrice ? (
-                    <span className="text-emerald-700">
-                      سعر الخصم: {viewingProduct.salePrice}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="text-base font-bold text-gray-900">
+                      {vp.name}
+                    </h3>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusLabels[vp.status]?.badgeClass ??
+                        'bg-gray-100 text-gray-800 border-gray-200'
+                        }`}
+                    >
+                      {statusLabels[vp.status]?.label ?? vp.status}
                     </span>
-                  ) : null}
-                  <span>التصنيف: #{viewingProduct.categoryId}</span>
-                </div>
-              </div>
+                  </div>
 
-              {viewingProduct.variants && viewingProduct.variants.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-gray-100">
-                  <p className="text-xs font-bold text-gray-800">
-                    المتغيرات ({viewingProduct.variants.length})
+                  <p className="text-gray-600">
+                    {vp.description || 'لا يوجد وصف متاح'}
                   </p>
-                  <div className="flex flex-wrap gap-2">
-                    {viewingProduct.variants.map((v) => (
-                      <span
-                        key={v.id}
-                        className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-xs font-medium"
-                      >
-                        مقاس: {v.sizeId} | لون: {v.colorId} | سعر: {v.price}
+
+                  <div className="pt-2 flex flex-wrap gap-4 text-gray-800 font-semibold">
+                    <span>السعر: {vp.price}</span>
+                    {saleVal ? (
+                      <span className="text-emerald-700">
+                        سعر الخصم: {saleVal}
                       </span>
-                    ))}
+                    ) : null}
+                    <span>التصنيف: {categoryLabel}</span>
+                    {vp.brand?.name && <span>العلامة: {vp.brand.name}</span>}
                   </div>
                 </div>
-              )}
-            </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewingProduct;
-                  setViewingProduct(null);
-                  openEditModal(target);
-                }}
-                className="px-4 py-2 rounded-lg border border-brand text-brand hover:bg-brand/5 text-xs md:text-sm font-semibold cursor-pointer"
-              >
-                تعديل المنتج
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewingProduct(null)}
-                className="px-4 py-2 rounded-lg bg-gray-900 text-white text-xs md:text-sm font-semibold cursor-pointer"
-              >
-                إغلاق
-              </button>
+                {Array.isArray(vp.variants) && vp.variants.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-gray-100">
+                    <p className="text-xs font-bold text-gray-800">
+                      المتغيرات ({vp.variants.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {vp.variants.map((v: any) => {
+                        const sizeText =
+                          v.size?.name ?? v.sizeId ?? v.size_id ?? '—';
+                        const colorText =
+                          v.color?.name ?? v.colorId ?? v.color_id ?? '—';
+                        const vSale = getSalePrice(v);
+
+                        return (
+                          <span
+                            key={v.id}
+                            className="px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-medium"
+                          >
+                            المقاس: {sizeText} | اللون: {colorText} | السعر:{' '}
+                            {v.price}
+                            {vSale ? ` (خصم: ${vSale})` : ''}
+                            {v.sku ? ` | SKU: ${v.sku}` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingProduct;
+                    setViewingProduct(null);
+                    openEditModal(target);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-brand text-brand hover:bg-brand/5 text-xs md:text-sm font-semibold cursor-pointer"
+                >
+                  تعديل المنتج
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingProduct(null)}
+                  className="px-4 py-2 rounded-lg bg-gray-900 text-white text-xs md:text-sm font-semibold cursor-pointer"
+                >
+                  إغلاق
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* ==================================================================== */}
-      {/* 4. نافذة تأكيد الحذف / الأرشفة                                     */}
-      {/* ==================================================================== */}
       {deletingProduct && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-surface border border-gray-200 rounded-2xl w-full max-w-md p-5 space-y-4">

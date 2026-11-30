@@ -39,6 +39,7 @@ interface ApiErrorLike {
     data?: {
       message?: string;
       error?: string;
+      errors?: Array<{ message?: string }>;
     };
   };
 }
@@ -46,9 +47,11 @@ interface ApiErrorLike {
 const normalizeError = (error: unknown, fallbackMessage: string): Error => {
   const err = error as ApiErrorLike;
   const status = err?.response?.status;
+  const firstValidationError = err?.response?.data?.errors?.[0]?.message;
   const serverMessage =
-    err?.response?.data?.message ??
-    err?.response?.data?.error ??
+    firstValidationError ||
+    err?.response?.data?.message ||
+    err?.response?.data?.error ||
     err?.message;
 
   if (status === 401) {
@@ -63,32 +66,20 @@ const normalizeError = (error: unknown, fallbackMessage: string): Error => {
     );
   }
 
+  if (status === 500) {
+    return new Error(
+      serverMessage || 'خطأ داخلي في السيرفر أثناء تحديث بيانات المتجر.'
+    );
+  }
+
   return new Error(serverMessage || fallbackMessage);
 };
 
-const buildShopFormData = (data: UpdateShopPayload): FormData => {
-  const formData = new FormData();
-
-  if (data.name !== undefined) formData.append('name', data.name);
-  if (data.description !== undefined)
-    formData.append('description', data.description);
-  if (data.phone !== undefined) formData.append('phone', data.phone);
-  if (data.email !== undefined) formData.append('email', data.email);
-
-  if (data.logo instanceof File) {
-    formData.append('logo', data.logo);
-  } else if (typeof data.logo === 'string' && data.logo.trim() !== '') {
-    formData.append('logo', data.logo.trim());
-  }
-
-  const cover = data.coverImage ?? data.cover_image;
-  if (cover instanceof File) {
-    formData.append('coverImage', cover);
-  } else if (typeof cover === 'string' && cover.trim() !== '') {
-    formData.append('coverImage', cover.trim());
-  }
-
-  return formData;
+const normalizeImageUrl = (val?: File | string | null): string | undefined => {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return undefined;
+  return trimmed;
 };
 
 const BASE_PATH = '/shop-owner/shop';
@@ -105,19 +96,65 @@ export const shopService = {
 
   updateMyShop: async (data: UpdateShopPayload): Promise<ShopApiResponse> => {
     try {
-      const hasFile =
-        data.logo instanceof File ||
-        data.coverImage instanceof File ||
-        data.cover_image instanceof File;
+      const coverInput = data.coverImage ?? data.cover_image;
+      const logoFile = data.logo instanceof File ? data.logo : null;
+      const coverFile = coverInput instanceof File ? coverInput : null;
+      const hasFiles = Boolean(logoFile || coverFile);
 
-      const payload = hasFile ? buildShopFormData(data) : data;
+      if (hasFiles) {
+        const formData = new FormData();
 
-      const res = await api.patch(BASE_PATH, payload, {
-        headers: hasFile
-          ? { 'Content-Type': 'multipart/form-data' }
-          : undefined,
-      });
+        if (data.name !== undefined && data.name.trim() !== '') {
+          formData.append('name', data.name.trim());
+        }
+        if (data.description !== undefined) {
+          formData.append('description', data.description.trim());
+        }
+        if (data.phone !== undefined && data.phone.trim() !== '') {
+          formData.append('phone', data.phone.trim());
+        }
+        if (data.email !== undefined && data.email.trim() !== '') {
+          formData.append('email', data.email.trim());
+        }
+        if (logoFile) {
+          formData.append('logo', logoFile);
+        }
+        if (coverFile) {
+          formData.append('coverImage', coverFile);
+        }
 
+        const res = await api.patch(BASE_PATH, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return res.data;
+      }
+
+      const payload: Record<string, unknown> = {};
+
+      if (data.name !== undefined && data.name.trim() !== '') {
+        payload.name = data.name.trim();
+      }
+      if (data.description !== undefined) {
+        payload.description = data.description.trim();
+      }
+      if (data.phone !== undefined && data.phone.trim() !== '') {
+        payload.phone = data.phone.trim();
+      }
+      if (data.email !== undefined && data.email.trim() !== '') {
+        payload.email = data.email.trim();
+      }
+
+      const logoUrl = normalizeImageUrl(data.logo);
+      if (logoUrl !== undefined) {
+        payload.logo = logoUrl;
+      }
+
+      const coverUrl = normalizeImageUrl(coverInput);
+      if (coverUrl !== undefined) {
+        payload.coverImage = coverUrl;
+      }
+
+      const res = await api.patch(BASE_PATH, payload);
       return res.data;
     } catch (error) {
       throw normalizeError(error, 'فشل تحديث بيانات المتجر');
