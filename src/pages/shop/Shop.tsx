@@ -20,7 +20,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts';
-import { useDashboardOverview } from '../../hooks/market/useDashboard';
+import { useDashboardOverview } from '../../hooks/shop/useDashboard';
 
 const Market: React.FC = () => {
   const { data, isLoading, error } = useDashboardOverview();
@@ -53,28 +53,28 @@ const Market: React.FC = () => {
       value: `${totalSales.toLocaleString()} ل.س.ج`,
       delta: `${totalPaidOrders} طلب مدفوع`,
       icon: TrendingUp,
-      to: '/market/orders',
+      to: '/shop/orders',
     },
     {
       label: 'إجمالي الطلبات',
       value: `${totalOrders} طلب`,
       delta: `جديد: ${newOrders} • قيد التجهيز: ${processingOrders} • مكتمل: ${deliveredOrders}`,
       icon: ClipboardList,
-      to: '/market/orders',
+      to: '/shop/orders',
     },
     {
       label: 'المنتجات',
       value: `${totalProducts} منتج`,
       delta: `نشط: ${activeProducts} • مخفي: ${hiddenProducts}`,
       icon: Package,
-      to: '/market/products',
+      to: '/shop/products',
     },
     {
       label: 'التقييمات',
       value: totalReviews > 0 ? `${averageRating} / 5` : '0 / 5',
       delta: `${totalReviews} تقييم مسجل`,
       icon: GitBranch,
-      to: '/market/branches',
+      to: '/shop/branches',
     },
   ];
 
@@ -93,9 +93,9 @@ const Market: React.FC = () => {
   const ordersSalesChartData =
     recentOrders.length > 0
       ? recentOrders.map((order) => ({
-          name: order.order_number,
-          value: Number(order.total ?? 0),
-        }))
+        name: order.order_number,
+        value: Number(order.total ?? 0),
+      }))
       : [{ name: 'إجمالي المبيعات', value: totalSales }];
 
   // بيانات المخطط الخطي الثالث: مسار حالات الطلبات والتقييمات بمحاور X و Y
@@ -136,25 +136,25 @@ const Market: React.FC = () => {
     {
       title: 'إدارة الفروع',
       desc: 'إضافة وتعديل الفروع ومواعيد العمل والعناوين',
-      to: '/market/branches',
+      to: '/shop/branches',
       icon: GitBranch,
     },
     {
       title: 'إدارة المنتجات',
       desc: 'إضافة منتجات جديدة وتحديد المقاسات والألوان والصور',
-      to: '/market/products',
+      to: '/shop/products',
       icon: Package,
     },
     {
       title: 'متابعة الطلبات',
       desc: 'مراجعة تفاصيل الطلبات ومعلومات الشحن وإكمال الطلب',
-      to: '/market/orders',
+      to: '/shop/orders',
       icon: ClipboardList,
     },
     {
       title: 'العروض والخصومات',
       desc: 'إنشاء عروض نسبة مئوية أو قيمة ثابتة على المنتجات',
-      to: '/market/offers',
+      to: '/shop/offers',
       icon: Percent,
     },
   ];
@@ -189,36 +189,36 @@ const Market: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {isLoading
           ? [1, 2, 3, 4].map((n) => (
-              <div
-                key={n}
-                className="h-28 rounded-2xl border border-gray-200 bg-gray-100/70 animate-pulse"
-              />
-            ))
+            <div
+              key={n}
+              className="h-28 rounded-2xl border border-gray-200 bg-gray-100/70 animate-pulse"
+            />
+          ))
           : stats.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  className="bg-surface border border-gray-200 hover:border-brand rounded-2xl p-4 space-y-2 transition-colors shadow-2xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-gray-500">
-                      {item.label}
-                    </span>
-                    <span className="w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center">
-                      <Icon className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <p className="text-base md:text-lg font-bold text-gray-900">
-                    {item.value}
-                  </p>
-                  <p className="text-[11px] text-emerald-700 font-medium">
-                    {item.delta}
-                  </p>
-                </Link>
-              );
-            })}
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="bg-surface border border-gray-200 hover:border-brand rounded-2xl p-4 space-y-2 transition-colors shadow-2xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-gray-500">
+                    {item.label}
+                  </span>
+                  <span className="w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                </div>
+                <p className="text-base md:text-lg font-bold text-gray-900">
+                  {item.value}
+                </p>
+                <p className="text-[11px] text-emerald-700 font-medium">
+                  {item.delta}
+                </p>
+              </Link>
+            );
+          })}
       </div>
 
       {/* الرسوم البيانية بمحاور X و Y */}
@@ -252,7 +252,7 @@ const Market: React.FC = () => {
                   tickLine={false}
                 />
                 <Tooltip
-                  formatter={(val: number) => [`${val}`, 'القيمة'] }
+                  formatter={(val: number) => [`${val}`, 'القيمة']}
                   contentStyle={{
                     borderRadius: '12px',
                     border: '1px solid #e5e7eb',
@@ -388,7 +388,7 @@ const Market: React.FC = () => {
               أحدث الطلبات
             </h2>
             <Link
-              to="/market/orders"
+              to="/shop/orders"
               className="text-xs font-semibold text-brand hover:underline"
             >
               عرض الكل

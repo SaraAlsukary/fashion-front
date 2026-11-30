@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { shopService, type UpdateShopPayload } from '../../services/market/shopSettingsService';
+import { shopService, type UpdateShopPayload } from '../../services/shop/shopSettingsService';
 
 export const shopKeys = {
   all: ['shop-owner', 'shop'] as const,

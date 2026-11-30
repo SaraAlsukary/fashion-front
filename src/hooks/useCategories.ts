@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { categoryService } from '../services/categoryService';
-import type { ListProductsParams } from '../services/market/productService';
+import type { ListProductsParams } from '../services/shop/productService';
 
 export const categoryKeys = {
     all: ['categories'] as const,

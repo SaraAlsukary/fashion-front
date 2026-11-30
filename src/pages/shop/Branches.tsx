@@ -17,8 +17,8 @@ import {
   useUpdateBranch,
   useDeactivateBranch,
   useUpdateBranchStatus,
-} from '../../hooks/market/useBranches';
-import type { Branch } from '../../services/market/branchService';
+} from '../../hooks/shop/useBranches';
+import type { Branch } from '../../services/shop/branchService';
 
 const formatBranchAddress = (branch: Branch): string => {
   const parts = [branch.city, branch.area, branch.address]
@@ -252,8 +252,8 @@ const Branches: React.FC = () => {
                           onClick={() => handleToggleStatus(branch)}
                           disabled={updateStatusMutation.isPending}
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer ${isInactive
-                              ? 'bg-gray-100 text-gray-600 border-gray-300'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            ? 'bg-gray-100 text-gray-600 border-gray-300'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             }`}
                         >
                           {isInactive ? 'غير نشط' : 'نشط'}

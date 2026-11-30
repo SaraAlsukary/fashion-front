@@ -11,8 +11,8 @@ import {
 import {
   useReviewSummary,
   useShopReviews,
-} from '../../hooks/market/useReviews';
-import type { ReviewApi } from '../../services/market/reviewsService';
+} from '../../hooks/shop/useReviews';
+import type { ReviewApi } from '../../services/shop/reviewsService';
 
 export interface MarketReviewRow {
   id: string;
@@ -126,11 +126,10 @@ const MarketReviews: React.FC<MarketReviewsProps> = ({ onViewReview }) => {
           return (
             <Star
               key={index}
-              className={`w-4 h-4 ${
-                filled
-                  ? 'fill-amber-400 text-amber-400'
-                  : 'fill-transparent text-amber-400/80'
-              }`}
+              className={`w-4 h-4 ${filled
+                ? 'fill-amber-400 text-amber-400'
+                : 'fill-transparent text-amber-400/80'
+                }`}
             />
           );
         })}
@@ -313,11 +312,10 @@ const MarketReviews: React.FC<MarketReviewsProps> = ({ onViewReview }) => {
                   key={pageNum}
                   type="button"
                   onClick={() => setPage(pageNum)}
-                  className={`w-8 h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
-                    isCurrent
-                      ? 'bg-brand text-white border-brand'
-                      : 'bg-surface text-gray-800 border-gray-300 hover:border-brand'
-                  }`}
+                  className={`w-8 h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${isCurrent
+                    ? 'bg-brand text-white border-brand'
+                    : 'bg-surface text-gray-800 border-gray-300 hover:border-brand'
+                    }`}
                 >
                   {pageNum}
                 </button>
@@ -362,10 +360,9 @@ const MarketReviews: React.FC<MarketReviewsProps> = ({ onViewReview }) => {
             <div className="flex items-center justify-between text-xs">
               {renderStars(selectedReview.rating)}
               <span
-                className={`px-2.5 py-0.5 rounded-md border font-semibold ${
-                  statusBadgeMap[selectedReview.status] ??
+                className={`px-2.5 py-0.5 rounded-md border font-semibold ${statusBadgeMap[selectedReview.status] ??
                   'bg-gray-100 text-gray-700 border-gray-200'
-                }`}
+                  }`}
               >
                 {statusLabelMap[selectedReview.status] ?? selectedReview.status}
               </span>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { dashboardService } from '../../services/market/dashboardService';
+import { dashboardService } from '../../services/shop/dashboardService';
 
 export const dashboardKeys = {
     all: ['shop-owner', 'dashboard'] as const,

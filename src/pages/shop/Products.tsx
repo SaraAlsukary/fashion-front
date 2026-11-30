@@ -21,10 +21,10 @@ import {
   useUpdateProductStatus,
   useArchiveProduct,
   useUpdateProductImage,
-} from '../../hooks/market/useProducts';
+} from '../../hooks/shop/useProducts';
 import { useCategories } from '../../hooks/useCategories';
 import { useBrands } from '../../hooks/useBrand';
-import type { Product, ProductStatus } from '../../services/market/productService';
+import type { Product, ProductStatus } from '../../services/shop/productService';
 
 const sizeOptions = ['XS', 'S', 'M', 'L', 'XL'];
 const colorOptions = ['#d9c98c', '#d8b4e2', '#f59e0b', '#6b1d37', '#2f4f3e'];

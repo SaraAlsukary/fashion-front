@@ -4,7 +4,7 @@ import {
     type UpdateMyShopPayload,
     type ListPendingShopsParams,
     type ShopDecisionPayload,
-} from '../services/market/shopService';
+} from '../services/shop/shopService';
 import {
     shopsService,
     type CreateShopRequestInput,

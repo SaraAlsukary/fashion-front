@@ -10,7 +10,7 @@ import {
   type UpdateProductImagePayload,
   type ProductVariantInput,
   type UpdateProductVariantPayload,
-} from '../../services/market/productService';
+} from '../../services/shop/productService';
 
 export const productKeys = {
   all: ['shop-owner', 'products'] as const,

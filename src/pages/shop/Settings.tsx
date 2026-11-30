@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useMyShop, useUpdateMyShop } from '../../hooks/market/useShopSettings';
+import { useMyShop, useUpdateMyShop } from '../../hooks/shop/useShopSettings';
 
 export interface MarketSettingsFormData {
   storeName: string;

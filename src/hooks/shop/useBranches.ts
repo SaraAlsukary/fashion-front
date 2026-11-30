@@ -4,7 +4,7 @@ import {
     type CreateBranchPayload,
     type UpdateBranchPayload,
     type UpdateBranchStatusPayload,
-} from '../../services/market/branchService';
+} from '../../services/shop/branchService';
 
 export const branchKeys = {
     all: ['shop-owner', 'branches'] as const,

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ordersService,
   type ListOrdersParams,
-} from '../../services/market/ordersService';
+} from '../../services/shop/ordersService';
 
 export const orderKeys = {
   all: ['shop-owner', 'orders'] as const,

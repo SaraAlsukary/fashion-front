@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   reviewsService,
   type ListReviewsParams,
-} from '../../services/market/reviewsService';
+} from '../../services/shop/reviewsService';
 
 export const reviewKeys = {
   all: ['shop-owner', 'reviews'] as const,

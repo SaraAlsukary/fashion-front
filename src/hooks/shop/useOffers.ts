@@ -4,7 +4,7 @@ import {
   type CreateOfferPayload,
   type ListOffersParams,
   type UpdateOfferPayload,
-} from '../../services/market/offersService';
+} from '../../services/shop/offersService';
 
 export const offerKeys = {
   all: ['shop-owner', 'offers'] as const,

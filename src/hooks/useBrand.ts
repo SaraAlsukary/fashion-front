@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { brandService } from '../services/brandService';
-import type { ListProductsParams } from '../services/market/productService';
+import type { ListProductsParams } from '../services/shop/productService';
 
 export const brandKeys = {
     all: ['brands'] as const,

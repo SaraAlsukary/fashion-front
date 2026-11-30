@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   subscriptionsService,
   type RequestSubscriptionPayload,
-} from '../../services/market/subscriptionsService';
+} from '../../services/shop/subscriptionsService';
 
 export const subscriptionKeys = {
   all: ['shop-owner', 'subscription'] as const,

@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { Product, ListProductsParams } from './market/productService';
+import type { Product, ListProductsParams } from './shop/productService';
 
 export interface Category {
     id: string | number;

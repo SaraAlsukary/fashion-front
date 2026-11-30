@@ -11,11 +11,11 @@ import {
 import {
   useOrdersList,
   useUpdateOrderStatus,
-} from '../../hooks/market/useOrders';
+} from '../../hooks/shop/useOrders';
 import {
   resolveMediaUrl,
   type OrderApi,
-} from '../../services/market/ordersService';
+} from '../../services/shop/ordersService';
 
 type OrderTabKey =
   | 'ALL'

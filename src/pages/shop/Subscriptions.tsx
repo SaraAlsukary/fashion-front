@@ -12,8 +12,8 @@ import {
   useRequestSubscription,
   useSubscriptionHistory,
   useSubscriptionPlans,
-} from '../../hooks/market/useSubscriptions';
-import type { SubscriptionPlanApi } from '../../services/market/subscriptionsService';
+} from '../../hooks/shop/useSubscriptions';
+import type { SubscriptionPlanApi } from '../../services/shop/subscriptionsService';
 
 const formatDate = (raw?: string): string => {
   if (!raw) return '-';
@@ -132,10 +132,9 @@ const MarketSubscriptions: React.FC = () => {
 
           {currentSub?.status && (
             <span
-              className={`px-3 py-0.5 rounded-full border text-xs font-semibold ${
-                statusBadgeMap[currentSub.status.toUpperCase()] ??
+              className={`px-3 py-0.5 rounded-full border text-xs font-semibold ${statusBadgeMap[currentSub.status.toUpperCase()] ??
                 'bg-gray-100 text-gray-700 border-gray-200'
-              }`}
+                }`}
             >
               {statusLabelMap[currentSub.status.toUpperCase()] ??
                 currentSub.status}
@@ -179,7 +178,7 @@ const MarketSubscriptions: React.FC = () => {
                   {formatDuration(
                     currentSub.plan.duration,
                     currentSub.plan.duration_unit ??
-                      currentSub.plan.durationUnit
+                    currentSub.plan.durationUnit
                   )}
                 </p>
               )}
@@ -237,18 +236,17 @@ const MarketSubscriptions: React.FC = () => {
               const isCurrentPlan =
                 currentSub &&
                 String(currentSub.plan_id ?? currentSub.plan?.id ?? '') ===
-                  planIdStr &&
+                planIdStr &&
                 (currentSub.status || '').toUpperCase() === 'ACTIVE';
               const isSubmittingThis = requestingPlanId === planIdStr;
 
               return (
                 <div
                   key={planIdStr}
-                  className={`bg-surface rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
-                    isCurrentPlan
-                      ? 'border-brand ring-1 ring-brand/20'
-                      : 'border-gray-200 hover:border-brand/60'
-                  }`}
+                  className={`bg-surface rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${isCurrentPlan
+                    ? 'border-brand ring-1 ring-brand/20'
+                    : 'border-gray-200 hover:border-brand/60'
+                    }`}
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -295,11 +293,10 @@ const MarketSubscriptions: React.FC = () => {
                     type="button"
                     disabled={isSubmittingThis || requestSubMutation.isPending}
                     onClick={() => handleRequestPlan(plan)}
-                    className={`w-full py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
-                      isCurrentPlan
-                        ? 'bg-brand-soft text-brand hover:bg-brand/20'
-                        : 'bg-brand hover:bg-brand-dark text-white'
-                    }`}
+                    className={`w-full py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 ${isCurrentPlan
+                      ? 'bg-brand-soft text-brand hover:bg-brand/20'
+                      : 'bg-brand hover:bg-brand-dark text-white'
+                      }`}
                   >
                     {isSubmittingThis
                       ? 'جاري إرسال الطلب...'
@@ -357,10 +354,9 @@ const MarketSubscriptions: React.FC = () => {
                     <tr key={item.id} className="hover:bg-surface-muted/50">
                       <td className="py-2.5 px-3">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
-                            statusBadgeMap[st] ??
+                          className={`inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadgeMap[st] ??
                             'bg-gray-100 text-gray-700 border-gray-200'
-                          }`}
+                            }`}
                         >
                           {statusLabelMap[st] ?? item.status}
                         </span>

@@ -42,7 +42,7 @@ const Offers = lazy(() => import('./pages/Offers'));
 // Admin
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const Users = lazy(() => import('./pages/admin/Users'));
-const Markets = lazy(() => import('./pages/admin/Markets'));
+const Markets = lazy(() => import('./pages/admin/Shops'));
 const Orders = lazy(() => import('./pages/admin/Orders'));
 const Categories = lazy(() => import('./pages/admin/Categories'));
 const Brands = lazy(() => import('./pages/admin/Brands'));
@@ -54,15 +54,15 @@ const Settings = lazy(() => import('./pages/admin/Settings'));
 
 
 // Market
-const MarketReviews = lazy(() => import('./pages/market/Reviews'));
-const Market = lazy(() => import('./pages/market/Market'));
-const MarketSettings = lazy(() => import('./pages/market/Settings'));
-const MarketBranches = lazy(() => import('./pages/market/Branches'));
-const MarketOffers = lazy(() => import('./pages/market/Offers'));
-const MarketOrders = lazy(() => import('./pages/market/Orders'));
-const MarketProducts = lazy(() => import('./pages/market/Products'));
-const MarketSubscriptions = lazy(() => import('./pages/market/Subscriptions'));
-const CreateShop = lazy(() => import('./pages/market/CreateShop'));
+const MarketReviews = lazy(() => import('./pages/shop/Reviews'));
+const Market = lazy(() => import('./pages/shop/Shop'));
+const MarketSettings = lazy(() => import('./pages/shop/Settings'));
+const MarketBranches = lazy(() => import('./pages/shop/Branches'));
+const MarketOffers = lazy(() => import('./pages/shop/Offers'));
+const MarketOrders = lazy(() => import('./pages/shop/Orders'));
+const MarketProducts = lazy(() => import('./pages/shop/Products'));
+const MarketSubscriptions = lazy(() => import('./pages/shop/Subscriptions'));
+const CreateShop = lazy(() => import('./pages/shop/CreateShop'));
 
 
 // Customer
@@ -228,7 +228,7 @@ const router = createBrowserRouter([
     ],
   },
   {
-    path: '/market',
+    path: '/shop',
     element: (
       <ProtectedRoute allowedRoles={['SHOP_OWNER']} fallback={<PageLoader />}>
         <WithSuspense>
