@@ -25,23 +25,25 @@ interface MarketNavItem {
 }
 
 const marketNavItems: MarketNavItem[] = [
-  { label: 'الرئيسية', to: '/market', icon: LayoutGrid },
-  { label: 'الفروع', to: '/market/branches', icon: GitBranch },
-  { label: 'المنتجات', to: '/market/products', icon: Package },
-  { label: 'الطلبات', to: '/market/orders', icon: ClipboardList },
-  { label: 'العروض', to: '/market/offers', icon: Percent },
-  { label: 'الاشتراكات', to: '/market/subscriptions', icon: CreditCard },
-  { label: 'التقييمات', to: '/market/reviews', icon: Star },
-  { label: 'المزيد', to: '/market/settings', icon: MoreHorizontal },
+  { label: 'الرئيسية', to: '/shop', icon: LayoutGrid },
+  { label: 'الفروع', to: '/shop/branches', icon: GitBranch },
+  { label: 'المنتجات', to: '/shop/products', icon: Package },
+  { label: 'الطلبات', to: '/shop/orders', icon: ClipboardList },
+  { label: 'العروض', to: '/shop/offers', icon: Percent },
+  { label: 'الاشتراكات', to: '/shop/subscriptions', icon: CreditCard },
+  { label: 'التقييمات', to: '/shop/reviews', icon: Star },
+  { label: 'المزيد', to: '/shop/settings', icon: MoreHorizontal },
 ];
 
 interface MarketLayoutProps {
   storeName?: string;
+  logoSrc?: string;
   onSearchChange?: (value: string) => void;
 }
 
 const MarketLayout: React.FC<MarketLayoutProps> = ({
   storeName,
+  logoSrc = '/sharweh-logo.png',
   onSearchChange,
 }) => {
   const { pathname } = useLocation();
@@ -77,9 +79,20 @@ const MarketLayout: React.FC<MarketLayoutProps> = ({
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-brand text-white select-none">
-      {/* شعار المتجر */}
-      <div className="pt-6 pb-4 px-5 text-center shrink-0">
-        <span className="text-4xl font-bold tracking-tight">المتجر</span>
+      {/* اللوغو */}
+      <div className="pt-5 pb-4 px-4 shrink-0">
+        <Link
+          to="/shop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="شروة - لوحة المتجر"
+          className="w-full h-30 rounded-2xl hover:bg-surface flex items-center justify-center overflow-hidden transition-transform active:scale-95"
+        >
+          <img
+            src={logoSrc}
+            alt="شروة"
+            className="w-full h-full object-contain scale-150"
+          />
+        </Link>
       </div>
 
       {/* قائمة التنقل الجانبية */}
@@ -87,8 +100,8 @@ const MarketLayout: React.FC<MarketLayoutProps> = ({
         {marketNavItems.map((item) => {
           const Icon = item.icon;
           const isActive =
-            item.to === '/market'
-              ? pathname === '/market'
+            item.to === '/shop'
+              ? pathname === '/shop'
               : pathname.startsWith(item.to);
 
           return (
@@ -96,16 +109,14 @@ const MarketLayout: React.FC<MarketLayoutProps> = ({
               key={item.to}
               to={item.to}
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center gap-3 pr-5 pl-4 py-2.5 text-sm font-medium transition-all ${
-                isActive
+              className={`flex items-center gap-3 pr-5 pl-4 py-2.5 text-sm font-medium transition-all ${isActive
                   ? 'bg-surface text-brand rounded-l-full font-bold shadow-xs'
                   : 'text-white/95 hover:bg-brand-dark/70 rounded-l-full'
-              }`}
+                }`}
             >
               <Icon
-                className={`w-[18px] h-[18px] shrink-0 ${
-                  isActive ? 'text-brand' : 'text-white'
-                }`}
+                className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-brand' : 'text-white'
+                  }`}
               />
               <span className="truncate">{item.label}</span>
             </Link>
@@ -212,17 +223,16 @@ const MarketLayout: React.FC<MarketLayoutProps> = ({
         {marketNavItems.slice(0, 5).map((item) => {
           const Icon = item.icon;
           const isActive =
-            item.to === '/market'
-              ? pathname === '/market'
+            item.to === '/shop'
+              ? pathname === '/shop'
               : pathname.startsWith(item.to);
 
           return (
             <Link
               key={item.to}
               to={item.to}
-              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                isActive ? 'text-brand font-bold' : 'text-gray-600'
-              }`}
+              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${isActive ? 'text-brand font-bold' : 'text-gray-600'
+                }`}
             >
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>

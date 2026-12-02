@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
-import MarketLayout from './layout/MarketLayout';
+import MarketLayout from './layout/ShopLayout';
 import { StorefrontCartFavProvider } from './context/StorefrontCartFavContext';
 import ProfileLayout from './layout/CustomerLayout';
 import CustomerShopsTab from './pages/customer/CustomerShopsTab';
@@ -51,6 +51,7 @@ const Sizes = lazy(() => import('./pages/admin/Sizes'));
 const Reports = lazy(() => import('./pages/admin/Reports'));
 const Subscriptions = lazy(() => import('./pages/admin/Subscriptions'));
 const Settings = lazy(() => import('./pages/admin/Settings'));
+const ShopSubscriptions = lazy(() => import('./pages/admin/ShopSubscriptions'));
 
 
 // Market
@@ -67,6 +68,7 @@ const CreateShop = lazy(() => import('./pages/shop/CreateShop'));
 
 // Customer
 const CustomerProfileInfo = lazy(() => import('./pages/customer/CustomerProfileInfo'));
+const ShopPending = lazy(() => import('./pages/ShopPending'));
 
 
 const PageLoader = () => (
@@ -108,6 +110,15 @@ const router = createBrowserRouter([
         </LoginLayout>
       </WithSuspense>
     ),
+  }, {
+    path: "/shop-pending",
+
+    element:
+      <WithSuspense>
+        <LoginLayout>
+          <ShopPending />
+        </LoginLayout>
+      </WithSuspense>
   },
 
   // داخل مصفوفة createBrowserRouter:
@@ -261,6 +272,7 @@ const router = createBrowserRouter([
           </WithSuspense>
         ),
       },
+
       {
         path: 'settings',
         element: (
@@ -330,10 +342,18 @@ const router = createBrowserRouter([
         ),
       },
       {
-        path: 'markets',
+        path: 'shops',
         element: (
           <WithSuspense>
             <Markets />
+          </WithSuspense>
+        ),
+      },
+      {
+        path: 'shop-subscriptions',
+        element: (
+          <WithSuspense>
+            <ShopSubscriptions />
           </WithSuspense>
         ),
       },

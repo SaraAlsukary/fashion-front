@@ -47,10 +47,10 @@ const Settings: React.FC<SettingsProps> = ({
     initialData?.joinedAt ?? '22/11/2026'
   );
   const [password, setPassword] = useState(
-    initialData?.password ?? 'حلب بليليل'
+    initialData?.password ?? ''
   );
   const [newPassword, setNewPassword] = useState(
-    initialData?.newPassword ?? 'حلب الفرقان'
+    initialData?.newPassword ?? ''
   );
   const [email, setEmail] = useState(
     initialData?.email ?? user?.email ?? 'moh2323@gmail.com'
@@ -246,6 +246,7 @@ const Settings: React.FC<SettingsProps> = ({
               <input
                 type="text"
                 value={joinedAt}
+                disabled
                 onChange={(e) => setJoinedAt(e.target.value)}
                 dir="ltr"
                 className="w-full px-3.5 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg text-gray-600 text-right focus:outline-none focus:border-brand"
@@ -257,7 +258,7 @@ const Settings: React.FC<SettingsProps> = ({
               <label className="block text-xs font-bold text-gray-900">
                 كلمة المرور
               </label>
-              <div className="relative flex items-center">
+              {/* <div className="relative flex items-center">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
@@ -278,11 +279,11 @@ const Settings: React.FC<SettingsProps> = ({
                     <Eye className="w-4 h-4" />
                   )}
                 </button>
-              </div>
+              </div> */}
             </div>
 
             {/* تغيير كلمة المرور */}
-            <div className="space-y-1">
+            {/* <div className="space-y-1">
               <label className="block text-xs font-bold text-gray-900">
                 تغيير كلمة المرور
               </label>
@@ -295,7 +296,7 @@ const Settings: React.FC<SettingsProps> = ({
                 />
                 <Paperclip className="w-4 h-4 text-gray-500 absolute left-3 pointer-events-none" />
               </div>
-            </div>
+            </div> */}
 
             {/* البريد الالكتروني */}
             <div className="space-y-1">

@@ -65,6 +65,15 @@ const defaultBrands = [
   { id: '4', name: 'HORIZON' },
 ];
 
+const formatPrice = (value: string | number | null | undefined, fallback = '0'): string => {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toLocaleString('en-US', {
+    maximumFractionDigits: 2,
+  });
+};
+
 const getProductPrimaryImage = (product: HomeProduct): string => {
   const sorted = [...(product.images ?? [])].sort((a, b) => {
     if (a.is_primary && !b.is_primary) return -1;
@@ -442,7 +451,7 @@ const StorefrontHome: React.FC = () => {
             </div>
 
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold leading-tight">
-              أناقتك تبدأ من هنا.. اكتشفي أرقى المتاجر والماركات
+              أناقتك تبدأ من هنا.. اكتشف أرقى المتاجر والماركات
             </h1>
 
             <p className="text-xs sm:text-sm text-surface/90 max-w-xl leading-relaxed">
@@ -489,11 +498,24 @@ const StorefrontHome: React.FC = () => {
                     {featuredProducts[0]?.name || 'أزياء وعطور مختارة'}
                   </p>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-surface/20 text-xs font-bold">
-                  {featuredProducts[0]
-                    ? `${featuredProducts[0].sale_price ?? featuredProducts[0].price}$`
-                    : '50$'}
-                </span>
+                {featuredProducts[0] ? (
+                  <span
+                    dir="ltr"
+                    className="px-3 py-1 rounded-full bg-surface/20 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <span>ل.س</span>
+                    <span>
+                      {formatPrice(
+                        featuredProducts[0].sale_price ??
+                        featuredProducts[0].price
+                      )}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="px-3 py-1 rounded-full bg-surface/20 text-xs font-bold">
+                    50$
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -541,8 +563,10 @@ const StorefrontHome: React.FC = () => {
               .map((product) => {
                 const idStr = String(product.id);
                 const isFav = favoriteIds.includes(idStr);
-                const displayPrice =
-                  product.sale_price ?? product.price ?? '50';
+                const displayPrice = formatPrice(
+                  product.sale_price ?? product.price,
+                  '50'
+                );
 
                 return (
                   <div
@@ -564,7 +588,7 @@ const StorefrontHome: React.FC = () => {
 
                     <div className="my-2 h-28 sm:h-32 md:h-36 flex items-center justify-center overflow-hidden rounded-xl bg-surface/5">
                       <img
-                        crossOrigin='anonymous'
+                        crossOrigin="anonymous"
                         src={getProductPrimaryImage(product)}
                         alt={product.name}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -581,10 +605,11 @@ const StorefrontHome: React.FC = () => {
 
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className="text-xs md:text-sm font-bold text-surface"
+                          className="text-xs md:text-sm font-bold text-surface inline-flex items-center gap-1"
                           dir="ltr"
                         >
-                          {displayPrice}$
+                          <span>ل.س</span>
+                          <span>{displayPrice}</span>
                         </span>
 
                         <button
@@ -592,7 +617,7 @@ const StorefrontHome: React.FC = () => {
                           onClick={(e) => handleAddToBag(product, e)}
                           className="px-3 py-1 rounded-full bg-surface/25 hover:bg-surface/35 text-surface text-[11px] font-medium transition-colors cursor-pointer"
                         >
-                          رؤية المزيد
+                          اضافة للسلة
                         </button>
                       </div>
                     </div>
@@ -636,7 +661,7 @@ const StorefrontHome: React.FC = () => {
                 <Link
                   key={shop.id}
                   to={`/shops/${shop.id}`}
-                  className="h-28 md:h-32 rounded-xl  bg-brand-neutral/80 hover:bg-brand-neutral border border-brand-neutral/70 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors"
+                  className="h-28 md:h-32 rounded-xl bg-brand-neutral/80 hover:bg-brand-neutral border border-brand-neutral/70 flex flex-col items-center justify-center gap-2 p-3 text-center transition-colors"
                 >
                   {logoUrl ? (
                     <img
@@ -681,7 +706,7 @@ const StorefrontHome: React.FC = () => {
       </div>
 
       {/* 8. قسم الماركات */}
-      <section className="space-y-3 pb-4">
+      {/* <section className="space-y-3 pb-4">
         <h2 className="text-base md:text-lg font-bold text-brand-ink">
           الماركات
         </h2>
@@ -702,7 +727,7 @@ const StorefrontHome: React.FC = () => {
         </div>
 
         <div className="w-24 h-1 rounded-full bg-brand-ink mx-auto pt-0.5" />
-      </section>
+      </section> */}
     </main>
   );
 };
@@ -745,6 +770,7 @@ const ProductCarouselSection: React.FC<ProductCarouselSectionProps> = ({
             item.sale_price !== null &&
             item.sale_price !== undefined &&
             Number(item.sale_price) < Number(item.price);
+          const formattedPrice = formatPrice(item.sale_price ?? item.price);
 
           return (
             <button
@@ -771,10 +797,11 @@ const ProductCarouselSection: React.FC<ProductCarouselSectionProps> = ({
                   {item.name}
                 </p>
                 <p
-                  className="text-[10px] sm:text-xs text-surface/90 font-bold"
+                  className="text-[10px] sm:text-xs text-surface/90 font-bold inline-flex items-center gap-1"
                   dir="ltr"
                 >
-                  {item.sale_price ?? item.price}$
+                  <span>ل.س</span>
+                  <span>{formattedPrice}</span>
                 </p>
               </div>
             </button>

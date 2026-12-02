@@ -1,162 +1,200 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Eye,
-  Trash2,
-  Download,
-  Search,
-  User,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
+  BarChart3,
+  ShoppingBag,
+  Repeat,
+  Store,
+  Users,
+  Calendar,
+  RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
+import {
+  DEFAULT_REPORT_GROUP_BY,
+  useAdminReport,
+} from '../../hooks/admin/useReports';
+import type {
+  ReportDataPoint,
+  ReportGroupBy,
+  ReportType,
+} from '../../services/admin/reportService';
 
-export type ReportType =
-  | 'مبيعات'
-  | 'متاجر'
-  | 'طلبات'
-  | 'اشتراكات';
-
-export type ReportStatus = 'جاهز' | 'قيد المعالجة' | 'متأخر';
-
-export interface AdminReportRow {
-  id: string;
-  title: string;
-  type: ReportType;
-  customerOrStore: string;
-  totalValue: string;
-  reportDate: string;
-  status: ReportStatus;
+interface ReportTabConfig {
+  key: ReportType;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  isMonetary?: boolean;
 }
 
-const initialReports: AdminReportRow[] = [
+const REPORT_TABS: ReportTabConfig[] = [
   {
-    id: '1',
-    title: 'تقرير المبيعات الأسبوعي',
-    type: 'مبيعات',
-    customerOrStore: 'سبور شيك',
-    totalValue: '5000ل.س.ج',
-    reportDate: '22/12/2026',
-    status: 'جاهز',
+    key: 'sales',
+    label: 'تقرير المبيعات',
+    description: 'إجمالي المبيعات والإيرادات خلال الفترة المحددة',
+    icon: BarChart3,
+    isMonetary: true,
   },
   {
-    id: '2',
-    title: 'تقرير أداء المتاجر',
-    type: 'متاجر',
-    customerOrStore: 'محمد محمد',
-    totalValue: '12000ل.س.ج',
-    reportDate: '22/12/2026',
-    status: 'جاهز',
+    key: 'orders',
+    label: 'تقرير الطلبات',
+    description: 'حجم الطلبات وحالاتها وتوزيعها الزمني',
+    icon: ShoppingBag,
   },
   {
-    id: '3',
-    title: 'تقرير الطلبات والمدفوعات',
-    type: 'طلبات',
-    customerOrStore: 'محمد محمد',
-    totalValue: '5000ل.س.ج',
-    reportDate: '22/12/2026',
-    status: 'قيد المعالجة',
+    key: 'subscriptions',
+    label: 'تقرير الاشتراكات',
+    description: 'إحصاءات اشتراكات المتاجر وعوائد الباقات',
+    icon: Repeat,
+    isMonetary: true,
   },
   {
-    id: '4',
-    title: 'تقرير الاشتراكات المنتهية',
-    type: 'اشتراكات',
-    customerOrStore: 'محمد محمد',
-    totalValue: '40000ل.س.ج',
-    reportDate: '22/12/2026',
-    status: 'متأخر',
+    key: 'shops',
+    label: 'تقرير المتاجر',
+    description: 'نمو المتاجر المسجلة وحالة نشاطها',
+    icon: Store,
+  },
+  {
+    key: 'users',
+    label: 'تقرير المستخدمين',
+    description: 'معدلات انضمام المستخدمين الجدد حسب الفترة',
+    icon: Users,
   },
 ];
 
-const statusBadgeClasses: Record<ReportStatus, string> = {
-  جاهز: 'bg-emerald-100/90 text-emerald-700',
-  'قيد المعالجة': 'bg-amber-100/90 text-amber-700',
-  متأخر: 'bg-rose-100/90 text-rose-600',
+const getDefaultDateRange = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+  return {
+    startDate: `${year}-${month}-01`,
+    endDate: `${year}-${month}-${String(lastDay).padStart(2, '0')}`,
+  };
 };
 
-const typeTabs: { key: 'ALL' | ReportType; label: string }[] = [
-  { key: 'ALL', label: 'كل التقارير' },
-  { key: 'مبيعات', label: 'تقارير المبيعات' },
-  { key: 'متاجر', label: 'تقارير المتاجر' },
-  { key: 'طلبات', label: 'تقارير الطلبات' },
-  { key: 'اشتراكات', label: 'تقارير الاشتراكات' },
-];
+const extractRowsAndSummary = (
+  rawData: unknown
+): { rows: ReportDataPoint[]; summary: Record<string, unknown> } => {
+  if (!rawData || typeof rawData !== 'object') {
+    return { rows: [], summary: {} };
+  }
 
-interface ReportsProps {
-  reports?: AdminReportRow[];
-  totalCount?: number;
-  onViewReport?: (report: AdminReportRow) => void;
-  onDownloadReport?: (report: AdminReportRow) => void;
-  onDeleteReport?: (report: AdminReportRow) => void;
-}
+  if (Array.isArray(rawData)) {
+    return { rows: rawData as ReportDataPoint[], summary: {} };
+  }
 
-const Reports: React.FC<ReportsProps> = ({
-  reports = initialReports,
-  totalCount = 17,
-  onViewReport,
-  onDownloadReport,
-  onDeleteReport,
-}) => {
-  const [rows, setRows] = useState<AdminReportRow[]>(reports);
-  const [activeTypeTab, setActiveTypeTab] = useState<'ALL' | ReportType>('ALL');
+  const obj = rawData as Record<string, unknown>;
+  const candidateArrays = [
+    obj.items,
+    obj.series,
+    obj.rows,
+    obj.breakdown,
+    obj.data,
+  ];
+  const foundArray = candidateArrays.find((item) => Array.isArray(item));
+  const rows = (foundArray as ReportDataPoint[]) ?? [];
 
-  const [customerInput, setCustomerInput] = useState('');
-  const [dateInput, setDateInput] = useState('');
-  const [statusInput, setStatusInput] = useState('');
+  const summary =
+    (obj.summary && typeof obj.summary === 'object'
+      ? (obj.summary as Record<string, unknown>)
+      : obj.totals && typeof obj.totals === 'object'
+        ? (obj.totals as Record<string, unknown>)
+        : {}) || {};
 
-  const [appliedFilters, setAppliedFilters] = useState({
-    customer: '',
-    date: '',
-    status: '',
+  return { rows, summary };
+};
+
+const formatCurrencyValue = (val: unknown) => {
+  const num = Number(val ?? 0);
+  const safeNum = Number.isNaN(num) ? 0 : num;
+  return (
+    <span className="inline-flex items-baseline gap-1" dir="ltr">
+      <span>ل.س</span>
+      <span>{safeNum.toLocaleString('en-US')}</span>
+    </span>
+  );
+};
+
+const Reports: React.FC = () => {
+  const defaultRange = useMemo(() => getDefaultDateRange(), []);
+
+  const [activeType, setActiveType] = useState<ReportType>('sales');
+  const [startDate, setStartDate] = useState<string>(defaultRange.startDate);
+  const [endDate, setEndDate] = useState<string>(defaultRange.endDate);
+  const [groupBy, setGroupBy] = useState<ReportGroupBy>(
+    DEFAULT_REPORT_GROUP_BY.sales
+  );
+
+  const handleSelectTab = (type: ReportType) => {
+    setActiveType(type);
+    setGroupBy(DEFAULT_REPORT_GROUP_BY[type]);
+  };
+
+  const currentTabConfig =
+    REPORT_TABS.find((t) => t.key === activeType) ?? REPORT_TABS[0];
+
+  const reportQuery = useAdminReport(activeType, {
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+    groupBy,
   });
 
-  const [activePage, setActivePage] = useState<number>(2);
-  const pages = useMemo(() => [1, 2, 3, 10], []);
+  const { rows, summary } = useMemo(
+    () => extractRowsAndSummary(reportQuery.data?.data),
+    [reportQuery.data]
+  );
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAppliedFilters({
-      customer: customerInput.trim().toLowerCase(),
-      date: dateInput.trim().toLowerCase(),
-      status: statusInput.trim(),
-    });
-  };
+  const computedTotalCount = useMemo(() => {
+    if (typeof summary.totalCount === 'number') return summary.totalCount;
+    if (typeof summary.total_count === 'number') return summary.total_count;
+    return rows.reduce(
+      (acc, item) => acc + (Number(item.count ?? item.totalCount ?? 0) || 0),
+      0
+    );
+  }, [summary, rows]);
 
-  const filteredReports = useMemo(() => {
-    return rows.filter((item) => {
-      const matchesTab = activeTypeTab === 'ALL' || item.type === activeTypeTab;
-      const matchesCustomer =
-        !appliedFilters.customer ||
-        item.customerOrStore.toLowerCase().includes(appliedFilters.customer) ||
-        item.title.toLowerCase().includes(appliedFilters.customer);
-      const matchesDate =
-        !appliedFilters.date ||
-        item.reportDate.toLowerCase().includes(appliedFilters.date);
-      const matchesStatus =
-        !appliedFilters.status || item.status === appliedFilters.status;
+  const computedTotalAmount = useMemo(() => {
+    const raw =
+      summary.totalAmount ??
+      summary.total_amount ??
+      summary.totalRevenue ??
+      summary.total_revenue ??
+      summary.totalSales ??
+      summary.total_sales;
+    if (raw !== undefined && raw !== null && !Number.isNaN(Number(raw))) {
+      return Number(raw);
+    }
+    return rows.reduce(
+      (acc, item) =>
+        acc +
+        (Number(item.total ?? item.amount ?? item.revenue ?? 0) || 0),
+      0
+    );
+  }, [summary, rows]);
 
-      return matchesTab && matchesCustomer && matchesDate && matchesStatus;
-    });
-  }, [rows, activeTypeTab, appliedFilters]);
-
-  const handleDelete = (reportItem: AdminReportRow) => {
-    setRows((prev) => prev.filter((item) => item.id !== reportItem.id));
-    onDeleteReport?.(reportItem);
-  };
+  const maxBarValue = useMemo(() => {
+    const values = rows.map((r) =>
+      currentTabConfig.isMonetary
+        ? Number(r.total ?? r.amount ?? r.revenue ?? 0) || 0
+        : Number(r.count ?? r.total ?? 0) || 0
+    );
+    return Math.max(1, ...values);
+  }, [rows, currentTabConfig.isMonetary]);
 
   const handleExportCsv = () => {
-    const headers = ['العنوان', 'النوع', 'العميل / المتجر', 'القيمة', 'التاريخ', 'الحالة'];
+    if (rows.length === 0) return;
+    const headers = ['الفترة', 'العدد', 'القيمة'];
     const csvLines = [
       headers.join(','),
-      ...filteredReports.map((r) =>
-        [
-          `"${r.title}"`,
-          `"${r.type}"`,
-          `"${r.customerOrStore}"`,
-          `"${r.totalValue}"`,
-          `"${r.reportDate}"`,
-          `"${r.status}"`,
-        ].join(',')
-      ),
+      ...rows.map((r, index) => {
+        const period = String(
+          r.label ?? r.period ?? r.date ?? r.bucket ?? `#${index + 1}`
+        ).replace(/,/g, ' ');
+        const count = Number(r.count ?? 0) || 0;
+        const amount = Number(r.total ?? r.amount ?? r.revenue ?? 0) || 0;
+        return `"${period}",${count},${amount}`;
+      }),
     ];
     const blob = new Blob(['\uFEFF' + csvLines.join('\n')], {
       type: 'text/csv;charset=utf-8;',
@@ -164,271 +202,281 @@ const Reports: React.FC<ReportsProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'reports.csv');
+    link.setAttribute(
+      'download',
+      `${activeType}-report-${startDate || 'all'}-to-${endDate || 'all'}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const kpiCards = [
-    { label: 'إجمالي التقارير الصادرة', value: '128 تقرير', delta: '+8% مقارنة بالشهر الماضي' },
-    { label: 'إجمالي قيمة المبيعات', value: '12000 ل.س.ج', delta: '+6% مقارنة بالشهر الماضي' },
-    { label: 'التقارير الجاهزة للتحميل', value: '94 تقرير', delta: '+12% مقارنة بالشهر الماضي' },
-    { label: 'التقارير قيد المعالجة', value: '34 تقرير', delta: 'تحديث تلقائي يومي' },
-  ];
-
   return (
-    <div className="space-y-4">
-      {/* العنوان والمسار وزر التصدير */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      {/* العنوان والإجراءات */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg md:text-xl font-bold text-gray-900">
-            التقارير
+          <h1 className="text-xl md:text-2xl font-bold text-brand-ink">
+            التقارير والإحصاءات
           </h1>
-          <p className="text-xs md:text-sm text-gray-500 mt-0.5">
-            الرئيسية &lt; التقارير
+          <p className="text-xs md:text-sm text-brand-charcoal mt-0.5">
+            {currentTabConfig.description}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="px-5 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          <span>تصدير CSV</span>
-        </button>
-      </div>
-
-      {/* بطاقات ملخص التقارير */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {kpiCards.map((card) => (
-          <div
-            key={card.label}
-            className="bg-surface border border-gray-200 rounded-xl p-3.5 space-y-1 shadow-2xs"
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void reportQuery.refetch()}
+            className="px-3.5 py-2 rounded-xl border border-brand-neutral bg-surface hover:bg-surface-muted text-xs md:text-sm font-semibold text-brand-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <p className="text-xs text-gray-500 font-medium">{card.label}</p>
-            <p className="text-base md:text-lg font-bold text-gray-900">
-              {card.value}
-            </p>
-            <p className="text-[11px] text-emerald-700 font-medium">
-              {card.delta}
-            </p>
-          </div>
-        ))}
+            <RefreshCw
+              className={`w-4 h-4 ${reportQuery.isFetching ? 'animate-spin' : ''}`}
+            />
+            <span>تحديث</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={rows.length === 0}
+            className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs md:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>تصدير CSV</span>
+          </button>
+        </div>
       </div>
 
-      {/* تبويبات نوع التقرير */}
-      <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-        {typeTabs.map((tab) => {
-          const isSelected = activeTypeTab === tab.key;
+      {/* تبويبات أنواع التقارير */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-brand-neutral pb-3">
+        {REPORT_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = tab.key === activeType;
           return (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTypeTab(tab.key)}
-              className={`px-4 py-1.5 rounded-lg text-xs md:text-sm font-medium border transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-brand text-white border-brand shadow-xs'
-                  : 'bg-surface text-gray-700 border-gray-300 hover:border-brand hover:text-brand'
-              }`}
+              onClick={() => handleSelectTab(tab.key)}
+              className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${isActive
+                  ? 'bg-brand text-white shadow-xs'
+                  : 'bg-surface text-brand-charcoal border border-brand-neutral hover:border-brand'
+                }`}
             >
-              {tab.label}
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* فلاتر البحث */}
-      <form
-        onSubmit={handleSearch}
-        className="flex flex-wrap items-center gap-2.5"
-      >
-        <div className="relative flex-1 min-w-[160px]">
-          <Search className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={customerInput}
-            onChange={(e) => setCustomerInput(e.target.value)}
-            placeholder="البحث عن عميل أو متجر معين"
-            className="w-full pr-9 pl-3 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg text-gray-700 placeholder-gray-400 focus:outline-none focus:border-brand"
-          />
+      {/* فلاتر التاريخ والتجميع */}
+      <div className="rounded-2xl border border-brand-neutral bg-surface p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="space-y-1">
+          <label className="block text-xs font-bold text-brand-ink">
+            من تاريخ
+          </label>
+          <div className="relative flex items-center">
+            <Calendar className="w-4 h-4 text-brand-charcoal/70 right-3 absolute pointer-events-none" />
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full pr-9 pl-3 py-2 text-xs md:text-sm rounded-xl border border-brand-neutral bg-surface-muted/40 focus:outline-none focus:border-brand"
+            />
+          </div>
         </div>
 
-        <input
-          type="text"
-          value={dateInput}
-          onChange={(e) => setDateInput(e.target.value)}
-          placeholder="تاريخ التقرير"
-          className="flex-1 min-w-[140px] px-3 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg text-gray-700 placeholder-gray-400 focus:outline-none focus:border-brand"
-        />
+        <div className="space-y-1">
+          <label className="block text-xs font-bold text-brand-ink">
+            إلى تاريخ
+          </label>
+          <div className="relative flex items-center">
+            <Calendar className="w-4 h-4 text-brand-charcoal/70 right-3 absolute pointer-events-none" />
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full pr-9 pl-3 py-2 text-xs md:text-sm rounded-xl border border-brand-neutral bg-surface-muted/40 focus:outline-none focus:border-brand"
+            />
+          </div>
+        </div>
 
-        <div className="relative flex-1 min-w-[140px]">
+        <div className="space-y-1">
+          <label className="block text-xs font-bold text-brand-ink">
+            التجميع الزمني
+          </label>
           <select
-            value={statusInput}
-            onChange={(e) => setStatusInput(e.target.value)}
-            aria-label="حالة التقرير"
-            className="w-full appearance-none pr-3 pl-8 py-2 text-xs md:text-sm bg-surface border border-gray-300 rounded-lg text-gray-700 focus:outline-none focus:border-brand cursor-pointer"
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as ReportGroupBy)}
+            className="w-full px-3 py-2 text-xs md:text-sm rounded-xl border border-brand-neutral bg-surface-muted/40 focus:outline-none focus:border-brand cursor-pointer"
           >
-            <option value="">حالة التقرير</option>
-            <option value="جاهز">جاهز</option>
-            <option value="قيد المعالجة">قيد المعالجة</option>
-            <option value="متأخر">متأخر</option>
+            <option value="day">يومي (Day)</option>
+            <option value="week">أسبوعي (Week)</option>
+            <option value="month">شهري (Month)</option>
           </select>
-          <ChevronDown className="w-4 h-4 text-gray-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+      </div>
+
+      {/* بطاقات الملخص */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-brand-neutral bg-surface p-5 space-y-1">
+          <p className="text-xs font-semibold text-brand-charcoal">
+            إجمالي العدد / السجلات
+          </p>
+          <p className="text-2xl font-extrabold text-brand-ink">
+            {computedTotalCount.toLocaleString('en-US')}
+          </p>
         </div>
 
-        <button
-          type="submit"
-          className="px-6 py-2 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs md:text-sm font-semibold transition-colors cursor-pointer shrink-0"
-        >
-          بحث
-        </button>
-      </form>
+        {currentTabConfig.isMonetary && (
+          <div className="rounded-2xl border border-brand-neutral bg-surface p-5 space-y-1">
+            <p className="text-xs font-semibold text-brand-charcoal">
+              إجمالي القيمة المالية
+            </p>
+            <div className="text-2xl font-extrabold text-brand">
+              {formatCurrencyValue(computedTotalAmount)}
+            </div>
+          </div>
+        )}
 
-      {/* جدول التقارير */}
-      <div className="bg-surface-muted/70 rounded-xl border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-center border-collapse min-w-[760px]">
-            <thead>
-              <tr className="bg-gray-200/85 text-gray-800 text-xs md:text-sm font-semibold">
-                <th className="py-3 px-4">العمليات</th>
-                <th className="py-3 px-4">تاريخ التقرير</th>
-                <th className="py-3 px-4">الحالة</th>
-                <th className="py-3 px-4">القيمة</th>
-                <th className="py-3 px-4">التقرير</th>
-                <th className="py-3 px-4">العميل / المتجر</th>
-              </tr>
-            </thead>
+        <div className="rounded-2xl border border-brand-neutral bg-surface p-5 space-y-1">
+          <p className="text-xs font-semibold text-brand-charcoal">
+            عدد الفترات الظاهرة
+          </p>
+          <p className="text-2xl font-extrabold text-brand-ink">
+            {rows.length.toLocaleString('en-US')}
+          </p>
+        </div>
+      </div>
 
-            <tbody className="divide-y divide-gray-200/80 text-xs md:text-sm text-gray-700">
-              {filteredReports.map((report) => (
-                <tr
-                  key={report.id}
-                  className="hover:bg-surface/80 transition-colors"
-                >
-                  <td className="py-3 px-4">
-                    <div className="inline-flex items-center justify-center gap-3 text-gray-800">
-                      <button
-                        type="button"
-                        onClick={() => onViewReport?.(report)}
-                        aria-label={`عرض ${report.title}`}
-                        className="hover:text-brand transition-colors cursor-pointer"
-                      >
-                        <Eye className="w-[18px] h-[18px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDownloadReport?.(report)}
-                        aria-label={`تحميل ${report.title}`}
-                        className="hover:text-brand transition-colors cursor-pointer"
-                      >
-                        <Download className="w-[18px] h-[18px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(report)}
-                        aria-label={`حذف ${report.title}`}
-                        className="hover:text-rose-600 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-[18px] h-[18px]" />
-                      </button>
-                    </div>
-                  </td>
+      {/* حالة التحميل أو الخطأ أو البيانات */}
+      {reportQuery.isLoading ? (
+        <div className="rounded-2xl border border-brand-neutral bg-surface p-6 space-y-3 animate-pulse">
+          <div className="h-5 w-48 bg-surface-muted rounded" />
+          <div className="h-36 w-full bg-surface-muted/70 rounded-xl" />
+        </div>
+      ) : reportQuery.isError ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center space-y-3">
+          <p className="text-sm font-bold text-rose-700">
+            {reportQuery.error instanceof Error
+              ? reportQuery.error.message
+              : 'تعذر تحميل التقرير'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void reportQuery.refetch()}
+            className="px-4 py-2 rounded-xl bg-brand text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-2xl border border-brand-neutral bg-surface-muted/40 p-10 text-center text-xs md:text-sm text-brand-charcoal">
+          لا توجد بيانات تقرير متاحة ضمن الفلاتر المحددة حالياً
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* مخطط أشرطة مبسط */}
+          <div className="lg:col-span-5 rounded-2xl border border-brand-neutral bg-surface p-5 space-y-4">
+            <h2 className="text-sm md:text-base font-bold text-brand-ink">
+              التوزيع الزمني ({currentTabConfig.label})
+            </h2>
+            <div className="space-y-3">
+              {rows.map((row, idx) => {
+                const label = String(
+                  row.label ?? row.period ?? row.date ?? row.bucket ?? `#${idx + 1}`
+                );
+                const val = currentTabConfig.isMonetary
+                  ? Number(row.total ?? row.amount ?? row.revenue ?? 0) || 0
+                  : Number(row.count ?? row.total ?? 0) || 0;
+                const widthPercent = Math.min(
+                  100,
+                  Math.max(4, Math.round((val / maxBarValue) * 100))
+                );
 
-                  <td className="py-3 px-4 font-medium text-gray-700 whitespace-nowrap">
-                    {report.reportDate}
-                  </td>
-
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <span
-                      className={`inline-block min-w-[74px] px-3 py-1 rounded-md text-xs font-semibold ${
-                        statusBadgeClasses[report.status]
-                      }`}
-                    >
-                      {report.status}
-                    </span>
-                  </td>
-
-                  <td
-                    className="py-3 px-4 font-medium text-gray-700 whitespace-nowrap"
-                    dir="ltr"
-                  >
-                    {report.totalValue}
-                  </td>
-
-                  <td className="py-3 px-4 font-medium text-gray-800">
-                    {report.title}
-                  </td>
-
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <div className="inline-flex items-center justify-center gap-2 text-gray-800 font-medium">
-                      <span>{report.customerOrStore}</span>
-                      <span className="w-5 h-5 rounded-full border border-gray-500 inline-flex items-center justify-center shrink-0">
-                        <User className="w-3 h-3 text-gray-600" />
+                return (
+                  <div key={`${label}-${idx}`} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-brand-ink" dir="ltr">
+                        {label}
+                      </span>
+                      <span className="font-bold text-brand" dir="ltr">
+                        {currentTabConfig.isMonetary
+                          ? formatCurrencyValue(val)
+                          : val.toLocaleString('en-US')}
                       </span>
                     </div>
-                  </td>
-                </tr>
-              ))}
+                    <div className="h-2.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-brand transition-all duration-300"
+                        style={{ width: `${widthPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-              {filteredReports.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-8 text-sm text-gray-500">
-                    لا توجد تقارير مطابقة
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          {/* جدول التفاصيل */}
+          <div className="lg:col-span-7 rounded-2xl border border-brand-neutral bg-surface overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-brand-neutral bg-surface-muted/50">
+              <h2 className="text-sm md:text-base font-bold text-brand-ink">
+                تفاصيل التقرير
+              </h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs md:text-sm">
+                <thead className="bg-surface-muted/70 text-brand-charcoal border-b border-brand-neutral">
+                  <tr>
+                    <th className="py-3 px-4 font-bold">الفترة</th>
+                    <th className="py-3 px-4 font-bold">العدد</th>
+                    {currentTabConfig.isMonetary && (
+                      <th className="py-3 px-4 font-bold">القيمة</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-brand-neutral/60">
+                  {rows.map((row, idx) => {
+                    const period = String(
+                      row.label ??
+                      row.period ??
+                      row.date ??
+                      row.bucket ??
+                      `#${idx + 1}`
+                    );
+                    const count = Number(row.count ?? 0) || 0;
+                    const amount =
+                      Number(row.total ?? row.amount ?? row.revenue ?? 0) || 0;
+
+                    return (
+                      <tr
+                        key={`${period}-${idx}`}
+                        className="hover:bg-surface-muted/40 transition-colors"
+                      >
+                        <td className="py-3 px-4 font-semibold text-brand-ink" dir="ltr">
+                          {period}
+                        </td>
+                        <td className="py-3 px-4 text-brand-charcoal">
+                          {count.toLocaleString('en-US')}
+                        </td>
+                        {currentTabConfig.isMonetary && (
+                          <td className="py-3 px-4 font-bold text-brand">
+                            {formatCurrencyValue(amount)}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
-
-      {/* شريط الترقيم السفلي */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-2 text-xs md:text-sm text-gray-700">
-        <div className="flex items-center gap-1.5" dir="ltr">
-          <button
-            type="button"
-            onClick={() => setActivePage((p) => Math.min(10, p + 1))}
-            aria-label="الصفحة التالية"
-            className="w-8 h-8 rounded-md border border-gray-300 bg-surface flex items-center justify-center hover:border-brand hover:text-brand transition-colors cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-
-          {pages.map((page) => {
-            const isCurrent = activePage === page;
-            return (
-              <button
-                key={page}
-                type="button"
-                onClick={() => setActivePage(page)}
-                className={`w-8 h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
-                  isCurrent
-                    ? 'bg-brand text-white border-brand'
-                    : 'bg-surface text-gray-800 border-gray-300 hover:border-brand'
-                }`}
-              >
-                {page}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setActivePage((p) => Math.max(1, p - 1))}
-            aria-label="الصفحة السابقة"
-            className="w-8 h-8 rounded-md border border-gray-300 bg-surface flex items-center justify-center hover:border-brand hover:text-brand transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="text-gray-700 font-medium">
-          عرض {activePage} من {totalCount}
-        </div>
-      </div>
+      )}
     </div>
   );
 };

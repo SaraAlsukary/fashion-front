@@ -430,12 +430,15 @@ const ProductDetails: React.FC = () => {
 
           <div className="p-4 rounded-2xl bg-surface-muted border border-brand-neutral/70 flex flex-wrap items-baseline justify-between gap-3">
             <div className="flex items-baseline gap-3" dir="ltr">
-              <span className="text-2xl md:text-3xl font-extrabold text-brand">
-                {hasDiscount ? salePrice : basePrice}$
+              <span className="inline-flex items-baseline gap-1.5 text-2xl md:text-3xl font-extrabold text-brand">
+                <span>ل.س</span>
+                <span>{hasDiscount ? salePrice : basePrice}</span>
               </span>
+
               {hasDiscount && (
-                <span className="text-base text-brand-charcoal/60 line-through font-semibold">
-                  {basePrice}$
+                <span className="inline-flex items-baseline gap-1 text-base text-brand-charcoal/60 line-through font-semibold">
+                  <span>ل.س</span>
+                  <span>{basePrice}</span>
                 </span>
               )}
             </div>
@@ -598,7 +601,7 @@ const ProductDetails: React.FC = () => {
                           </span>
                         )}
                         <span className="font-bold text-brand" dir="ltr">
-                          {v.sale_price ?? v.price}$
+                          ل.س  {v.sale_price ?? v.price}
                         </span>
                       </div>
                     </button>
@@ -809,7 +812,7 @@ const ProductDetails: React.FC = () => {
                       className="text-xs md:text-sm font-bold text-white/95"
                       dir="ltr"
                     >
-                      {relPrice}$
+                      ل.س {relPrice}
                     </p>
                   </div>
                 </button>

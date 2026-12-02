@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   reviewsService,
   type ListReviewsParams,
@@ -9,6 +9,7 @@ export const reviewKeys = {
   list: (params?: ListReviewsParams) =>
     [...reviewKeys.all, 'list', params] as const,
   summary: () => [...reviewKeys.all, 'summary'] as const,
+  shopReviews: (shopId: string) => ['shops', shopId, 'reviews'] as const,
 };
 
 export const useShopReviews = (params?: ListReviewsParams) => {
@@ -22,5 +23,25 @@ export const useReviewSummary = () => {
   return useQuery({
     queryKey: reviewKeys.summary(),
     queryFn: () => reviewsService.getReviewSummary(),
+  });
+};
+
+export const useCreateShopReview = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      shopId,
+      payload,
+    }: {
+      shopId: string;
+      payload: CreateShopReviewPayload;
+    }) => reviewsService.createShopReview(shopId, payload),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: reviewKeys.all });
+      queryClient.invalidateQueries({
+        queryKey: reviewKeys.shopReviews(variables.shopId),
+      });
+    },
   });
 };

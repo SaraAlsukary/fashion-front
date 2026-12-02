@@ -676,13 +676,18 @@ const StorefrontProducts: React.FC = () => {
                   </p>
 
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5" dir="ltr">
-                      <span className="text-xs md:text-sm font-bold text-surface">
-                        {displayPrice}$
+                    <div className="flex items-center gap-2" dir="ltr">
+                      {/* السعر الحالي مع العملة على اليسار */}
+                      <span className="inline-flex items-baseline gap-1 text-xs md:text-sm font-bold text-surface">
+                        <span>ل.س</span>
+                        <span>{displayPrice}</span>
                       </span>
+
+                      {/* السعر القديم المشطوب */}
                       {hasSale && (
-                        <span className="text-[11px] line-through text-white/65">
-                          {product.price}$
+                        <span className="inline-flex items-baseline gap-1 text-[11px] line-through text-white/65">
+                          <span>ل.س</span>
+                          <span>{product.price}</span>
                         </span>
                       )}
                     </div>

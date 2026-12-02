@@ -15,7 +15,9 @@ export interface SubscriptionPlanApi {
 export interface ShopSubscriptionApi {
   id: string;
   shop_id?: string;
+  shopId?: string;
   plan_id?: string;
+  planId?: string;
   start_at?: string;
   startAt?: string;
   end_at?: string;
@@ -89,13 +91,74 @@ const normalizeError = (error: unknown, fallbackMessage: string): Error => {
   return new Error(serverMessage || fallbackMessage);
 };
 
+export const isActiveSubscriptionStatus = (status?: string): boolean => {
+  const normalized = (status || '').trim().toUpperCase();
+  return normalized === 'ACTIVE' || status?.trim() === 'نشط';
+};
+
+export const extractActiveSubscription = (
+  raw: unknown
+): ShopSubscriptionApi | null => {
+  if (!raw) return null;
+
+  if (Array.isArray(raw)) {
+    return (
+      raw.find(
+        (item): item is ShopSubscriptionApi =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          isActiveSubscriptionStatus((item as ShopSubscriptionApi).status)
+      ) ?? null
+    );
+  }
+
+  if (typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+
+    if (obj.subscription && typeof obj.subscription === 'object') {
+      return extractActiveSubscription(obj.subscription);
+    }
+
+    if (obj.current && typeof obj.current === 'object') {
+      return extractActiveSubscription(obj.current);
+    }
+
+    if (obj.data !== undefined) {
+      return extractActiveSubscription(obj.data);
+    }
+
+    if (
+      'id' in obj ||
+      'plan_id' in obj ||
+      'planId' in obj ||
+      'plan' in obj ||
+      'status' in obj
+    ) {
+      const sub = obj as unknown as ShopSubscriptionApi;
+      return isActiveSubscriptionStatus(sub.status) ? sub : null;
+    }
+  }
+
+  return null;
+};
+
 const BASE_PATH = '/shop-owner/subscription';
 
 export const subscriptionsService = {
   getCurrentSubscription: async (): Promise<CurrentSubscriptionResponse> => {
     try {
       const res = await api.get(BASE_PATH);
-      return res.data;
+      const payload = res.data;
+      const candidate =
+        payload?.data !== undefined
+          ? payload.data
+          : payload?.subscription ?? payload?.current ?? payload;
+
+      return {
+        success: payload?.success,
+        message: payload?.message,
+        data: extractActiveSubscription(candidate),
+      };
     } catch (error) {
       throw normalizeError(error, 'تعذر جلب الاشتراك الحالي');
     }
@@ -110,9 +173,12 @@ export const subscriptionsService = {
       if (params?.page) cleanParams.page = params.page;
       if (params?.limit) cleanParams.limit = params.limit;
 
-      const res = await api.get(`${BASE_PATH}/history`, {
-        params: cleanParams,
-      });
+      const res = await api.get<SubscriptionHistoryResponse>(
+        `${BASE_PATH}/history`,
+        {
+          params: cleanParams,
+        }
+      );
       return res.data;
     } catch (error) {
       throw normalizeError(error, 'تعذر جلب سجل الاشتراكات');
@@ -121,7 +187,9 @@ export const subscriptionsService = {
 
   listPlans: async (): Promise<SubscriptionPlansResponse> => {
     try {
-      const res = await api.get(`${BASE_PATH}/plans`);
+      const res = await api.get<SubscriptionPlansResponse>(
+        `${BASE_PATH}/plans`
+      );
       return res.data;
     } catch (error) {
       throw normalizeError(error, 'تعذر جلب الباقات المتاحة');

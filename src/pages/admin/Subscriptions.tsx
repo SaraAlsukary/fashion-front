@@ -33,8 +33,9 @@ const formatPlanDuration = (plan: SubscriptionPlan): string => {
 };
 
 const formatPlanPrice = (price: string | number): string => {
-  const num = Number(price);
-  return Number.isNaN(num) ? String(price) : `$${num}`;
+  const num = Number(price) * 16000;
+  if (!Number.isFinite(num)) return String(price);
+  return `${num.toLocaleString('en-US')} ل.س`;
 };
 
 const Subscriptions: React.FC = () => {
@@ -119,6 +120,7 @@ const Subscriptions: React.FC = () => {
     setPage(1);
     setAppliedSearch(searchInput.trim());
   };
+
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -187,6 +189,7 @@ const Subscriptions: React.FC = () => {
       );
     }
   };
+
   const handleToggleStatus = async (plan: SubscriptionPlan) => {
     const nextStatus: PlanStatusNumber = plan.status === 1 ? 0 : 1;
     try {
@@ -221,7 +224,8 @@ const Subscriptions: React.FC = () => {
     return Array.from({ length: totalPages }, (_, i) => i + 1);
   }, [totalPages]);
 
-  const isSaving = createPlan.isPending || updatePlan.isPending || setPlanStatus.isPending;
+  const isSaving =
+    createPlan.isPending || updatePlan.isPending || setPlanStatus.isPending;
 
   return (
     <div className="space-y-4">
@@ -361,10 +365,11 @@ const Subscriptions: React.FC = () => {
                           disabled={setPlanStatus.isPending}
                           onClick={() => handleToggleStatus(plan)}
                           title="انقر لتبديل الحالة"
-                          className={`inline-block min-w-[68px] px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-85 cursor-pointer ${isActive
+                          className={`inline-block min-w-[68px] px-3 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-85 cursor-pointer ${
+                            isActive
                               ? 'bg-emerald-100/90 text-emerald-700'
                               : 'bg-rose-100/90 text-rose-600'
-                            }`}
+                          }`}
                         >
                           {isActive ? 'نشط' : 'غير نشط'}
                         </button>
@@ -376,7 +381,7 @@ const Subscriptions: React.FC = () => {
 
                       <td
                         className="py-3 px-4 font-medium text-gray-700"
-                        dir="ltr"
+                        dir="rtl"
                       >
                         {formatPlanPrice(plan.price)}
                       </td>
@@ -417,10 +422,11 @@ const Subscriptions: React.FC = () => {
                 key={pageNum}
                 type="button"
                 onClick={() => setPage(pageNum)}
-                className={`w-8 h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${isCurrent
+                className={`w-8 h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                  isCurrent
                     ? 'bg-brand text-white border-brand'
                     : 'bg-surface text-gray-800 border-gray-300 hover:border-brand'
-                  }`}
+                }`}
               >
                 {pageNum}
               </button>
@@ -462,7 +468,10 @@ const Subscriptions: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleFormSubmit} className="space-y-3.5 text-xs md:text-sm">
+            <form
+              onSubmit={handleFormSubmit}
+              className="space-y-3.5 text-xs md:text-sm"
+            >
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-gray-800">
                   اسم الخطة *

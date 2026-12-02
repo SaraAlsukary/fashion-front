@@ -13,7 +13,11 @@ import {
   useSubscriptionHistory,
   useSubscriptionPlans,
 } from '../../hooks/shop/useSubscriptions';
-import type { SubscriptionPlanApi } from '../../services/shop/subscriptionsService';
+import {
+  extractActiveSubscription,
+  isActiveSubscriptionStatus,
+  type SubscriptionPlanApi,
+} from '../../services/shop/subscriptionsService';
 
 const formatDate = (raw?: string): string => {
   if (!raw) return '-';
@@ -37,6 +41,11 @@ const formatDuration = (duration: number, unit?: string): string => {
     return duration === 1 ? 'يوم واحد' : `${duration} أيام`;
   }
   return `${duration} ${normalizedUnit}`;
+};
+
+const toSafeNumber = (value: unknown, fallback = 0): number => {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
 };
 
 const statusBadgeMap: Record<string, string> = {
@@ -77,10 +86,25 @@ const MarketSubscriptions: React.FC = () => {
 
   const requestSubMutation = useRequestSubscription();
 
-  const currentSub = currentRes?.data ?? null;
   const plans = plansRes?.data ?? [];
   const historyRows = historyRes?.data ?? [];
   const historyMeta = historyRes?.meta;
+
+  const currentSub =
+    extractActiveSubscription(currentRes?.data ?? currentRes) ??
+    extractActiveSubscription(historyRows);
+
+  const currentPlanId =
+    currentSub?.plan_id ?? currentSub?.planId ?? currentSub?.plan?.id;
+  const currentStartDate = currentSub?.start_at ?? currentSub?.startAt;
+  const currentEndDate = currentSub?.end_at ?? currentSub?.endAt;
+
+  // في حال كان سعر الخطة بالدولار ويُحوّل إلى ليرة سورية عند غياب currentSub.price:
+  const planPriceSyp =
+    currentSub?.plan?.price != null
+      ? toSafeNumber(currentSub.plan.price) * 16000
+      : 0;
+  const currentSubPrice = toSafeNumber(currentSub?.price ?? planPriceSyp, 0);
 
   const handleRequestPlan = async (plan: SubscriptionPlanApi) => {
     setRequestingPlanId(String(plan.id));
@@ -101,6 +125,7 @@ const MarketSubscriptions: React.FC = () => {
   };
 
   const pageError = currentError || plansError || historyError;
+  const showCurrentLoading = isLoadingCurrent && historyRows.length === 0;
 
   return (
     <div className="space-y-6">
@@ -120,7 +145,7 @@ const MarketSubscriptions: React.FC = () => {
         </div>
       )}
 
-      {/* بطاقة الاشتراك الحالي */}
+      {/* بطاقة الاشتراك المفعّل */}
       <div className="bg-surface border border-gray-200 rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <div className="flex items-center gap-2">
@@ -133,7 +158,7 @@ const MarketSubscriptions: React.FC = () => {
           {currentSub?.status && (
             <span
               className={`px-3 py-0.5 rounded-full border text-xs font-semibold ${statusBadgeMap[currentSub.status.toUpperCase()] ??
-                'bg-gray-100 text-gray-700 border-gray-200'
+                'bg-emerald-50 text-emerald-700 border-emerald-200'
                 }`}
             >
               {statusLabelMap[currentSub.status.toUpperCase()] ??
@@ -142,7 +167,7 @@ const MarketSubscriptions: React.FC = () => {
           )}
         </div>
 
-        {isLoadingCurrent ? (
+        {showCurrentLoading ? (
           <div className="h-24 rounded-xl bg-gray-100/70 animate-pulse" />
         ) : !currentSub ? (
           <p className="text-xs md:text-sm text-gray-500 py-3">
@@ -154,7 +179,8 @@ const MarketSubscriptions: React.FC = () => {
             <div className="space-y-1">
               <p className="text-xs text-gray-500">الباقة</p>
               <p className="font-bold text-gray-900 text-sm md:text-base">
-                {currentSub.plan?.name || `باقة #${currentSub.plan_id}`}
+                {currentSub.plan?.name ||
+                  (currentPlanId ? `باقة #${currentPlanId}` : 'باقة غير محددة')}
               </p>
               {currentSub.plan?.description && (
                 <p className="text-xs text-gray-600">
@@ -169,8 +195,7 @@ const MarketSubscriptions: React.FC = () => {
                 <span>فترة الاشتراك</span>
               </p>
               <p className="font-semibold text-gray-800">
-                من {formatDate(currentSub.start_at ?? currentSub.startAt)} إلى{' '}
-                {formatDate(currentSub.end_at ?? currentSub.endAt)}
+                من {formatDate(currentStartDate)} إلى {formatDate(currentEndDate)}
               </p>
               {currentSub.plan && (
                 <p className="text-xs text-gray-500">
@@ -187,14 +212,14 @@ const MarketSubscriptions: React.FC = () => {
             <div className="space-y-1 md:text-left">
               <p className="text-xs text-gray-500">قيمة الاشتراك</p>
               <p className="font-bold text-gray-900 text-sm md:text-base">
-                {Number(currentSub.price ?? 0).toLocaleString()} ل.س.ج
+                {currentSubPrice.toLocaleString('en-US')} ل.س
               </p>
               {currentSub.plan?.features &&
                 currentSub.plan.features.length > 0 && (
                   <div className="flex flex-wrap md:justify-end gap-1.5 pt-1">
-                    {currentSub.plan.features.map((feat) => (
+                    {currentSub.plan.features.map((feat, idx) => (
                       <span
-                        key={feat}
+                        key={`${feat}-${idx}`}
                         className="px-2 py-0.5 rounded-md bg-brand-soft text-brand text-[11px] font-medium"
                       >
                         {feat}
@@ -234,18 +259,18 @@ const MarketSubscriptions: React.FC = () => {
             {plans.map((plan) => {
               const planIdStr = String(plan.id);
               const isCurrentPlan =
-                currentSub &&
-                String(currentSub.plan_id ?? currentSub.plan?.id ?? '') ===
-                planIdStr &&
-                (currentSub.status || '').toUpperCase() === 'ACTIVE';
+                Boolean(currentSub) &&
+                String(currentPlanId ?? '') === planIdStr &&
+                isActiveSubscriptionStatus(currentSub?.status);
               const isSubmittingThis = requestingPlanId === planIdStr;
+              const planPrice = toSafeNumber(plan.price, 0) * 16000;
 
               return (
                 <div
                   key={planIdStr}
                   className={`bg-surface rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${isCurrentPlan
-                    ? 'border-brand ring-1 ring-brand/20'
-                    : 'border-gray-200 hover:border-brand/60'
+                      ? 'border-brand ring-1 ring-brand/20'
+                      : 'border-gray-200 hover:border-brand/60'
                     }`}
                 >
                   <div className="space-y-3">
@@ -270,17 +295,24 @@ const MarketSubscriptions: React.FC = () => {
 
                     <div className="flex items-baseline gap-2 pt-1">
                       <span className="text-xl font-bold text-gray-900">
-                        {Number(plan.price ?? 0).toLocaleString()} ل.س.ج
+                        {planPrice.toLocaleString('en-US')} ل.س
                       </span>
                       <span className="text-xs text-gray-500">
-                        / {formatDuration(plan.duration, plan.duration_unit ?? plan.durationUnit)}
+                        /{' '}
+                        {formatDuration(
+                          plan.duration,
+                          plan.duration_unit ?? plan.durationUnit
+                        )}
                       </span>
                     </div>
 
                     {plan.features && plan.features.length > 0 && (
                       <ul className="space-y-1.5 pt-2 border-t border-gray-100 text-xs text-gray-700">
-                        {plan.features.map((feature) => (
-                          <li key={feature} className="flex items-center gap-2">
+                        {plan.features.map((feature, idx) => (
+                          <li
+                            key={`${feature}-${idx}`}
+                            className="flex items-center gap-2"
+                          >
                             <Check className="w-4 h-4 text-emerald-600 shrink-0" />
                             <span>{feature}</span>
                           </li>
@@ -294,8 +326,8 @@ const MarketSubscriptions: React.FC = () => {
                     disabled={isSubmittingThis || requestSubMutation.isPending}
                     onClick={() => handleRequestPlan(plan)}
                     className={`w-full py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 ${isCurrentPlan
-                      ? 'bg-brand-soft text-brand hover:bg-brand/20'
-                      : 'bg-brand hover:bg-brand-dark text-white'
+                        ? 'bg-brand-soft text-brand hover:bg-brand/20'
+                        : 'bg-brand hover:bg-brand-dark text-white'
                       }`}
                   >
                     {isSubmittingThis
@@ -350,6 +382,10 @@ const MarketSubscriptions: React.FC = () => {
               ) : (
                 historyRows.map((item) => {
                   const st = (item.status || '').toUpperCase();
+                  const itemPlanId =
+                    item.plan_id ?? item.planId ?? item.plan?.id;
+                  const rowPrice = toSafeNumber(item.price, 0);
+
                   return (
                     <tr key={item.id} className="hover:bg-surface-muted/50">
                       <td className="py-2.5 px-3">
@@ -362,7 +398,7 @@ const MarketSubscriptions: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-gray-900">
-                        {Number(item.price ?? 0).toLocaleString()} ل.س.ج
+                        {rowPrice.toLocaleString('en-US')} ل.س
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {formatDate(item.end_at ?? item.endAt)}
@@ -371,7 +407,7 @@ const MarketSubscriptions: React.FC = () => {
                         {formatDate(item.start_at ?? item.startAt)}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-gray-900">
-                        {item.plan?.name || `باقة #${item.plan_id}`}
+                        {item.plan?.name || `باقة #${itemPlanId}`}
                       </td>
                     </tr>
                   );

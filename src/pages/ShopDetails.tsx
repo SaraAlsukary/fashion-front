@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
   MapPin,
@@ -16,6 +16,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { shopDetailsService } from '../services/shopDetailsService';
+import {
+  useCreateShopReview,
+  useShopReviewsList,
+  useShopReviewSummary,
+} from '../hooks/useReviews';
 
 const fallbackCover =
   'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1000&q=80';
@@ -31,7 +36,6 @@ type ActiveTab = 'branches' | 'products' | 'reviews';
 const ShopDetails: React.FC = () => {
   const { shopId } = useParams<{ shopId: string }>();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('branches');
   const [ratingInput, setRatingInput] = useState<number>(5);
@@ -57,68 +61,71 @@ const ShopDetails: React.FC = () => {
     enabled: Boolean(resolvedId),
   });
 
-  const reviewsQuery = useQuery({
-    queryKey: ['shops', resolvedId, 'reviews'],
-    queryFn: () => shopDetailsService.getReviews(resolvedId),
-    enabled: Boolean(resolvedId),
-  });
+  const reviewsQuery = useShopReviewsList(
+    resolvedId,
+    { page: 1, limit: 20, sortBy: 'newest', sortOrder: 'desc' },
+    Boolean(resolvedId)
+  );
 
-  const summaryQuery = useQuery({
-    queryKey: ['shops', resolvedId, 'reviews', 'summary'],
-    queryFn: () => shopDetailsService.getReviewsSummary(resolvedId),
-    enabled: Boolean(resolvedId),
-  });
+  const summaryQuery = useShopReviewSummary(resolvedId, Boolean(resolvedId));
 
-  const createReviewMutation = useMutation({
-    mutationFn: (payload: { rating: number; comment: string }) =>
-      shopDetailsService.createReview(resolvedId, payload),
-    onSuccess: () => {
-      toast.success('تم إرسال تقييمك بنجاح');
-      setCommentInput('');
-      setRatingInput(5);
-      void queryClient.invalidateQueries({
-        queryKey: ['shops', resolvedId, 'reviews'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['shops', resolvedId, 'reviews', 'summary'],
-      });
-    },
-    onError: () => {
-      toast.error('تعذر إرسال التقييم، تأكد من تسجيل الدخول وحاول مجدداً');
-    },
-  });
+  const createReviewMutation = useCreateShopReview(resolvedId);
 
   const branches = branchesQuery.data ?? [];
   const products = productsQuery.data ?? [];
-  const reviews = reviewsQuery.data ?? [];
+  const reviews = reviewsQuery.data?.data ?? [];
+  const summaryData = summaryQuery.data?.data;
   const shop = shopQuery.data;
 
   const averageRating = useMemo(() => {
-    if (typeof summaryQuery.data?.averageRating === 'number') {
-      return summaryQuery.data.averageRating.toFixed(1);
+    const rawAvg = summaryData?.averageRating ?? summaryData?.average_rating;
+    if (rawAvg !== undefined && rawAvg !== null && !Number.isNaN(Number(rawAvg))) {
+      return Number(rawAvg).toFixed(1);
     }
     if (reviews.length === 0) return '0.0';
     const sum = reviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
     return (sum / reviews.length).toFixed(1);
-  }, [summaryQuery.data, reviews]);
+  }, [summaryData, reviews]);
 
   const totalReviewsCount =
-    summaryQuery.data?.totalReviews ?? shop?._count?.reviews ?? reviews.length;
+    Number(
+      summaryData?.totalReviews ??
+        summaryData?.total_reviews ??
+        reviewsQuery.data?.meta?.total ??
+        shop?._count?.reviews ??
+        reviews.length
+    ) || 0;
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!resolvedId) return;
     if (!commentInput.trim()) {
       toast.error('يرجى كتابة تعليق قبل الإرسال');
       return;
     }
-    createReviewMutation.mutate({
-      rating: ratingInput,
-      comment: commentInput.trim(),
-    });
+
+    try {
+      const res = await createReviewMutation.mutateAsync({
+        rating: ratingInput,
+        comment: commentInput.trim(),
+      });
+      toast.success(res?.message || 'تم إرسال تقييمك بنجاح');
+      setCommentInput('');
+      setRatingInput(5);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'تعذر إرسال التقييم، تأكد من تسجيل الدخول وحاول مجدداً'
+      );
+    }
   };
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveTab('branches');
   }, [resolvedId]);
+
   return (
     <div dir="rtl" className="min-h-screen bg-surface text-gray-800">
       <main className="max-w-6xl mx-auto px-4 md:px-10 py-8 pb-14 space-y-6">
@@ -166,6 +173,9 @@ const ShopDetails: React.FC = () => {
                 crossOrigin="anonymous"
                 src={shop.cover_image || fallbackCover}
                 alt={shop.name}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = fallbackCover;
+                }}
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
@@ -178,6 +188,9 @@ const ShopDetails: React.FC = () => {
                     crossOrigin="anonymous"
                     src={shop.logo || fallbackLogo}
                     alt={shop.name}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = fallbackLogo;
+                    }}
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -234,10 +247,11 @@ const ShopDetails: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('branches')}
-            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${activeTab === 'branches'
-              ? 'bg-brand text-white shadow-xs'
-              : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
-              }`}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'branches'
+                ? 'bg-brand text-white shadow-xs'
+                : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
+            }`}
           >
             <GitBranch className="w-4 h-4" />
             <span>الفروع ({branches.length})</span>
@@ -246,10 +260,11 @@ const ShopDetails: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('products')}
-            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${activeTab === 'products'
-              ? 'bg-brand text-white shadow-xs'
-              : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
-              }`}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'products'
+                ? 'bg-brand text-white shadow-xs'
+                : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
+            }`}
           >
             <Package className="w-4 h-4" />
             <span>المنتجات ({products.length})</span>
@@ -258,13 +273,14 @@ const ShopDetails: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('reviews')}
-            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${activeTab === 'reviews'
-              ? 'bg-brand text-white shadow-xs'
-              : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
-              }`}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'reviews'
+                ? 'bg-brand text-white shadow-xs'
+                : 'bg-surface text-gray-700 border border-gray-300 hover:border-brand'
+            }`}
           >
             <MessageSquare className="w-4 h-4" />
-            <span>التقييمات ({reviews.length})</span>
+            <span>التقييمات ({totalReviewsCount})</span>
           </button>
         </div>
 
@@ -294,6 +310,9 @@ const ShopDetails: React.FC = () => {
                       crossOrigin="anonymous"
                       src={branch.image || fallbackCover}
                       alt={branch.name}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = fallbackCover;
+                      }}
                       className="w-full sm:w-36 h-32 rounded-xl object-cover shrink-0"
                     />
                     <div className="flex-1 space-y-1.5 text-xs text-gray-700">
@@ -364,6 +383,10 @@ const ShopDetails: React.FC = () => {
                           crossOrigin="anonymous"
                           src={primaryImage}
                           alt={product.name}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src =
+                              fallbackProductImg;
+                          }}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       </div>
@@ -380,19 +403,22 @@ const ShopDetails: React.FC = () => {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex items-center gap-2 pt-1" dir="ltr">
                           {product.sale_price ? (
                             <>
-                              <span className="text-xs md:text-sm font-bold text-brand">
-                                {product.sale_price} ل.س.ج
+                              <span className="inline-flex items-baseline gap-1 text-xs md:text-sm font-bold text-brand">
+                                <span>ل.س</span>
+                                <span>{product.sale_price}</span>
                               </span>
-                              <span className="text-xs text-gray-400 line-through">
-                                {product.price} ل.س.ج
+                              <span className="inline-flex items-baseline gap-1 text-xs text-gray-400 line-through">
+                                <span>ل.س</span>
+                                <span>{product.price}</span>
                               </span>
                             </>
                           ) : (
-                            <span className="text-xs md:text-sm font-bold text-gray-900">
-                              {product.price} ل.س.ج
+                            <span className="inline-flex items-baseline gap-1 text-xs md:text-sm font-bold text-gray-900">
+                              <span>ل.س</span>
+                              <span>{product.price}</span>
                             </span>
                           )}
                         </div>
@@ -431,10 +457,11 @@ const ShopDetails: React.FC = () => {
                         className="p-1 cursor-pointer"
                       >
                         <Star
-                          className={`w-6 h-6 ${active
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-gray-300'
-                            }`}
+                          className={`w-6 h-6 ${
+                            active
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-gray-300'
+                          }`}
                         />
                       </button>
                     );
@@ -484,42 +511,56 @@ const ShopDetails: React.FC = () => {
                   لا توجد تقييمات لهذا المتجر بعد. كن أول من يقيّمه!
                 </div>
               ) : (
-                reviews.map((rev) => (
-                  <div
-                    key={rev.id}
-                    className="rounded-2xl border border-gray-200 bg-surface p-4 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-gray-900">
-                        {rev.user?.name || rev.user?.email || 'عميل'}
-                      </span>
+                reviews.map((rev) => {
+                  const authorName =
+                    rev.user?.name ||
+                    rev.customer?.name ||
+                    rev.customerDisplayName ||
+                    rev.customer_name ||
+                    rev.customerName ||
+                    rev.user?.email ||
+                    'عميل';
+                  const createdDate = rev.created_at || rev.createdAt;
+                  const starsCount = Number(rev.rating) || 0;
 
-                      <div className="inline-flex items-center gap-0.5" dir="ltr">
-                        {Array.from({ length: 5 }).map((_, idx) => (
-                          <Star
-                            key={idx}
-                            className={`w-3.5 h-3.5 ${idx < rev.rating
-                              ? 'fill-amber-400 text-amber-400'
-                              : 'text-gray-300'
+                  return (
+                    <div
+                      key={rev.id}
+                      className="rounded-2xl border border-gray-200 bg-surface p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-gray-900">
+                          {authorName}
+                        </span>
+
+                        <div className="inline-flex items-center gap-0.5" dir="ltr">
+                          {Array.from({ length: 5 }).map((_, idx) => (
+                            <Star
+                              key={idx}
+                              className={`w-3.5 h-3.5 ${
+                                idx < starsCount
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-gray-300'
                               }`}
-                          />
-                        ))}
+                            />
+                          ))}
+                        </div>
                       </div>
+
+                      {rev.comment && (
+                        <p className="text-xs md:text-sm text-gray-700 leading-relaxed">
+                          {rev.comment}
+                        </p>
+                      )}
+
+                      {createdDate && (
+                        <p className="text-[11px] text-gray-400">
+                          {new Date(createdDate).toLocaleDateString('ar-SY')}
+                        </p>
+                      )}
                     </div>
-
-                    {rev.comment && (
-                      <p className="text-xs md:text-sm text-gray-700 leading-relaxed">
-                        {rev.comment}
-                      </p>
-                    )}
-
-                    {rev.created_at && (
-                      <p className="text-[11px] text-gray-400">
-                        {new Date(rev.created_at).toLocaleDateString('ar-SY')}
-                      </p>
-                    )}
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </section>

@@ -138,7 +138,7 @@ const CreateShop: React.FC = () => {
         if (coverImageFile) payload.append('coverImage', coverImageFile);
 
         activeMutation.mutate(
-            payload as unknown as Parameters<typeof activeMutation.mutate>[0],
+            payload as unknown as Parameters<typeof activeMutation.mutate>[0] as any,
             {
                 onSuccess: () => {
                     toast.success(
@@ -146,7 +146,7 @@ const CreateShop: React.FC = () => {
                             ? 'تم تحديث بيانات المتجر بنجاح'
                             : 'تم إرسال طلب إنشاء المتجر للمراجعة بنجاح'
                     );
-                    navigate('/market');
+                    navigate('/shop-pending');
                 },
                 onError: (err) => {
                     toast.error(err.message);
@@ -205,9 +205,8 @@ const CreateShop: React.FC = () => {
                             setFormData({ ...formData, name: e.target.value });
                             if (errors.name) setErrors({ ...errors, name: '' });
                         }}
-                        className={`w-full px-4 py-2.5 text-xs md:text-sm bg-gray-200/70 border rounded-full text-center text-gray-800 placeholder-gray-500 focus:outline-none focus:bg-white focus:border-[#6b1d37] transition-all ${
-                            errors.name ? 'border-red-500' : 'border-transparent'
-                        }`}
+                        className={`w-full px-4 py-2.5 text-xs md:text-sm bg-gray-200/70 border rounded-full text-center text-gray-800 placeholder-gray-500 focus:outline-none focus:bg-white focus:border-[#6b1d37] transition-all ${errors.name ? 'border-red-500' : 'border-transparent'
+                            }`}
                     />
                     {errors.name && (
                         <span className="text-red-500 text-[11px] mt-0.5 block text-center">
@@ -225,9 +224,8 @@ const CreateShop: React.FC = () => {
                             setFormData({ ...formData, email: e.target.value });
                             if (errors.email) setErrors({ ...errors, email: '' });
                         }}
-                        className={`w-full px-4 py-2.5 text-xs md:text-sm bg-gray-200/70 border rounded-full text-center text-gray-800 placeholder-gray-500 focus:outline-none focus:bg-white focus:border-[#6b1d37] transition-all ${
-                            errors.email ? 'border-red-500' : 'border-transparent'
-                        }`}
+                        className={`w-full px-4 py-2.5 text-xs md:text-sm bg-gray-200/70 border rounded-full text-center text-gray-800 placeholder-gray-500 focus:outline-none focus:bg-white focus:border-[#6b1d37] transition-all ${errors.email ? 'border-red-500' : 'border-transparent'
+                            }`}
                     />
                     {errors.email && (
                         <span className="text-red-500 text-[11px] mt-0.5 block text-center">

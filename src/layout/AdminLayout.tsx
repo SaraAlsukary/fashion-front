@@ -8,16 +8,18 @@ import {
   ClipboardList,
   FolderOpen,
   Tag,
-  Palette,
+  // Palette,
   Ruler,
   Settings,
-  CreditCard,
+  // CreditCard,
   Repeat,
+  SquareDashedTopSolid,
   LogOut,
   Search,
   User,
   Menu,
   X,
+  BarChart3,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -30,24 +32,28 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'لوحة التحكم', to: '/admin', icon: LayoutGrid },
   { label: 'المستخدمون', to: '/admin/users', icon: Users },
-  { label: 'المتاجر', to: '/admin/markets', icon: Store },
+  { label: 'المتاجر', to: '/admin/shops', icon: Store },
   { label: 'الطلبات', to: '/admin/orders', icon: ClipboardList },
   { label: 'الفئات', to: '/admin/categories', icon: FolderOpen },
   { label: 'العلامات التجارية', to: '/admin/brands', icon: Tag },
+  { label: 'التقارير', to: '/admin/reports', icon: BarChart3 },
   // { label: 'الألوان', to: '/admin/colors', icon: Palette },
   { label: 'المقاسات', to: '/admin/sizes', icon: Ruler },
   { label: 'الإعدادات', to: '/admin/settings', icon: Settings },
-  { label: 'الدفع', to: '/admin/payments', icon: CreditCard },
+  // { label: 'الدفع', to: '/admin/payments', icon: CreditCard },
   { label: 'الاشتراكات', to: '/admin/subscriptions', icon: Repeat },
+  { label: 'اشتراكات المتاجر', to: '/admin/shop-subscriptions', icon: SquareDashedTopSolid },
 ];
 
 interface AdminLayoutProps {
   userName?: string;
+  logoSrc?: string;
   onSearchChange?: (value: string) => void;
 }
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({
   userName,
+  logoSrc = '/sharweh-logo.png',
   onSearchChange,
 }) => {
   const { pathname } = useLocation();
@@ -83,10 +89,19 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-gradient-to-b from-brand to-brand-dark text-surface select-none">
       {/* اللوغو */}
-      <div className="pt-6 pb-4 px-5 text-center shrink-0">
-        <span className="text-4xl font-bold tracking-tight text-surface">
-          اللوغو
-        </span>
+      <div className="pt-5 pb-4 px-4 shrink-0">
+        <Link
+          to="/admin"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="شروة - لوحة التحكم"
+          className="w-full h-30 rounded-2xl  hover:bg-surface flex items-center justify-center overflow-hidden transition-transform active:scale-95"
+        >
+          <img
+            src={logoSrc}
+            alt="شروة"
+            className="w-full h-full object-contain scale-150"
+          />
+        </Link>
       </div>
 
       {/* قائمة التنقل */}
@@ -104,8 +119,8 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
               to={item.to}
               onClick={() => setMobileMenuOpen(false)}
               className={`flex items-center gap-3 pr-5 pl-4 py-2 text-sm font-medium transition-all ${isActive
-                  ? 'bg-surface text-brand rounded-l-full font-bold shadow-xs'
-                  : 'text-surface/95 hover:bg-brand-dark/70 rounded-l-full'
+                ? 'bg-surface text-brand rounded-l-full font-bold shadow-xs'
+                : 'text-surface/95 hover:bg-brand-dark/70 rounded-l-full'
                 }`}
             >
               <Icon

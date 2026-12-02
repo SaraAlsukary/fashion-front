@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useStorefrontCartFav } from '../context/StorefrontCartFavContext';
 
 export interface StorefrontHeaderProps {
+    logoSrc?: string;
     locationLabel?: string;
     onToggleLocation?: () => void;
     searchQuery?: string;
@@ -48,6 +49,7 @@ const categoryArabicLabels: Record<string, string> = {
 };
 
 const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
+    logoSrc = '/sharweh-logo.png',
     locationLabel = 'حلب، الفرقان',
     onToggleLocation,
     searchQuery = '',
@@ -125,23 +127,37 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
     return (
         <header className="relative bg-gradient-to-b from-brand-plum to-brand-rose text-surface pt-4 pb-10 px-4 md:px-10">
             <div className="max-w-6xl mx-auto space-y-4">
-                {/* الصف العلوي: الموقع + روابط سطح المكتب + المفضلة والسلة وحالة المستخدم */}
+                {/* الصف العلوي: اللوغو + الموقع + روابط سطح المكتب + المفضلة والسلة وحالة المستخدم */}
                 <div className="flex items-center justify-between gap-3">
-                    {/* الموقع */}
-                    <button
-                        type="button"
-                        onClick={handleLocationClick}
-                        className="text-right group cursor-pointer"
-                    >
-                        <span className="text-[11px] text-surface/80 flex items-center gap-1">
-                            <span>Location</span>
-                            <ChevronDown className="w-3 h-3" />
-                        </span>
-                        <span className="text-xs md:text-sm font-semibold flex items-center gap-1.5 mt-0.5">
-                            <MapPin className="w-4 h-4 text-surface shrink-0" />
-                            <span>{locationLabel}</span>
-                        </span>
-                    </button>
+                    {/* اللوغو والموقع */}
+                    <div className="flex items-center gap-2.5 sm:gap-3.5">
+                        <Link
+                            to="/"
+                            aria-label="شروة - الرئيسية"
+                            className="w-10 h-10 md:w-11 md:h-11 rounded-2xl bg-surface/95 hover:bg-surface shadow-md flex items-center justify-center shrink-0 transition-transform active:scale-95 overflow-hidden"
+                        >
+                            <img
+                                src={logoSrc}
+                                alt="شروة"
+                                className="w-full h-full object-contain scale-150"
+                            />
+                        </Link>
+
+                        <button
+                            type="button"
+                            onClick={handleLocationClick}
+                            className="text-right group cursor-pointer"
+                        >
+                            <span className="text-[11px] text-surface/80 flex items-center gap-1">
+                                <span>Location</span>
+                                <ChevronDown className="w-3 h-3" />
+                            </span>
+                            <span className="text-xs md:text-sm font-semibold flex items-center gap-1.5 mt-0.5">
+                                <MapPin className="w-4 h-4 text-surface shrink-0" />
+                                <span>{locationLabel}</span>
+                            </span>
+                        </button>
+                    </div>
 
                     {/* روابط التنقل لسطح المكتب */}
                     <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-surface/95">
@@ -196,11 +212,10 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
                             className="relative w-9 h-9 md:w-10 md:h-10 rounded-full bg-surface/90 hover:bg-surface text-brand-rose shadow-md flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
                         >
                             <Heart
-                                className={`w-4 h-4 md:w-5 md:h-5 ${
-                                    resolvedFavoriteCount > 0
-                                        ? 'fill-brand-rose'
-                                        : 'fill-brand-rose/20'
-                                }`}
+                                className={`w-4 h-4 md:w-5 md:h-5 ${resolvedFavoriteCount > 0
+                                    ? 'fill-brand-rose'
+                                    : 'fill-brand-rose/20'
+                                    }`}
                             />
                             {resolvedFavoriteCount > 0 && (
                                 <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-brand text-surface text-[10px] font-bold flex items-center justify-center">
@@ -293,6 +308,7 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
                     <div className="relative max-w-2xl mx-auto flex items-center gap-2.5">
                         <div className="relative flex-1">
                             <input
+                                onFocus={() => navigate('/products')}
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => onSearchChange(e.target.value)}
@@ -328,11 +344,10 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
                                                         onClick={() =>
                                                             onSelectCategory(active ? '' : cat.slug)
                                                         }
-                                                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                                                            active
-                                                                ? 'bg-brand text-surface'
-                                                                : 'bg-surface-muted text-brand-charcoal hover:bg-brand-neutral/60'
-                                                        }`}
+                                                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${active
+                                                            ? 'bg-brand text-surface'
+                                                            : 'bg-surface-muted text-brand-charcoal hover:bg-brand-neutral/60'
+                                                            }`}
                                                     >
                                                         {categoryArabicLabels[cat.slug] ?? cat.name}
                                                     </button>
@@ -352,11 +367,10 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
                                                     key={sz}
                                                     type="button"
                                                     onClick={() => onSelectSize(active ? '' : sz)}
-                                                    className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                                                        active
-                                                            ? 'bg-brand text-surface border-brand'
-                                                            : 'border-brand-neutral text-brand-charcoal hover:border-brand'
-                                                    }`}
+                                                    className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${active
+                                                        ? 'bg-brand text-surface border-brand'
+                                                        : 'border-brand-neutral text-brand-charcoal hover:border-brand'
+                                                        }`}
                                                 >
                                                     {sz}
                                                 </button>
@@ -386,11 +400,10 @@ const StorefrontHeader: React.FC<StorefrontHeaderProps> = ({
                                                 >
                                                     <span>{opt.label}</span>
                                                     <span
-                                                        className={`w-4 h-4 rounded flex items-center justify-center border ${
-                                                            checked
-                                                                ? 'bg-brand border-brand text-surface'
-                                                                : 'border-brand-neutral'
-                                                        }`}
+                                                        className={`w-4 h-4 rounded flex items-center justify-center border ${checked
+                                                            ? 'bg-brand border-brand text-surface'
+                                                            : 'border-brand-neutral'
+                                                            }`}
                                                     >
                                                         {checked && <Check className="w-3 h-3" />}
                                                     </span>

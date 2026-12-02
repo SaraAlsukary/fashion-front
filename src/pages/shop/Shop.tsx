@@ -50,7 +50,7 @@ const Market: React.FC = () => {
   const stats = [
     {
       label: 'إجمالي المبيعات',
-      value: `${totalSales.toLocaleString()} ل.س.ج`,
+      value: `${totalSales.toLocaleString()} ل.س`,
       delta: `${totalPaidOrders} طلب مدفوع`,
       icon: TrendingUp,
       to: '/shop/orders',
@@ -271,7 +271,7 @@ const Market: React.FC = () => {
             <h2 className="text-sm md:text-base font-bold text-gray-900">
               قيمة الطلبات والمبيعات
             </h2>
-            <span className="text-[11px] text-gray-500">ل.س.ج</span>
+            <span className="text-[11px] text-gray-500">ل.س</span>
           </div>
 
           <div className="h-64 w-full" dir="ltr">
@@ -294,7 +294,7 @@ const Market: React.FC = () => {
                 />
                 <Tooltip
                   formatter={(val: number) => [
-                    `${Number(val).toLocaleString()} ل.س.ج`,
+                    `${Number(val).toLocaleString()} ل.س`,
                     'القيمة',
                   ]}
                   contentStyle={{
@@ -413,7 +413,7 @@ const Market: React.FC = () => {
                   </span>
                 </div>
                 <div className="font-bold text-gray-900">
-                  {Number(order.total).toLocaleString()} ل.س.ج
+                  {Number(order.total).toLocaleString()} ل.س
                 </div>
               </div>
             ))}
